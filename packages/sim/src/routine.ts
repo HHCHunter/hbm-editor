@@ -30,6 +30,7 @@ export interface SimContext {
   makeInactive(node: SimNode): void;
   hide(node: SimNode, hidden: boolean): void;
   setMat(node: SimNode, mat: ArrayLike<number>): void;
+  setPos(node: SimNode, pos: ArrayLike<number>): void;
   deleteGeom(node: SimNode): void;
   setVertAnimFrame(node: SimNode, frame: number): void;
   node(index: number): SimNode | null;

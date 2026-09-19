@@ -3,6 +3,7 @@ import type { SeedRoutine } from '../seed/types';
 import type { SimNode } from '../world';
 import { AffectedByLightSwitch, LightFlicker, LightOnOff } from './lights';
 import { LightSwitch } from './lightSwitch';
+import { MatPosAnim } from './matPosAnim';
 import { Spin } from './spin';
 import { TimeOutDelete } from './timeOutDelete';
 import { VertAnim } from './vertAnim';
@@ -17,6 +18,7 @@ export const CONTROLLERS: Readonly<Record<string, RoutineClass>> = {
   ZAffectedByLightSwitch: AffectedByLightSwitch,
   ZLightFlicker: LightFlicker,
   ZLightSwitch: LightSwitch,
+  ZMatPosAnim: MatPosAnim,
   CLightOnOff: LightOnOff,
 };
 

@@ -82,6 +82,7 @@ export {
 
 export { readGeomCount, readGms, type GmsGeom, type GmsImage } from './gms/gms';
 export { computePlacements, type Placements } from './gms/placements';
+export { CHUNK_KEYS, findGeomChunk, readMatPosKeys, type MatPosKeys } from './gms/geomChunks';
 export { bufString } from './buf/buf';
 
 export {

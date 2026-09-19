@@ -1,5 +1,7 @@
 // What the simulation starts from: the scene as the engine has it right after loading.
 
+import type { MatPosKeys } from '@hbm/formats';
+
 /** A loaded property value; references and messages stay as names until the simulation resolves them. */
 export type SeedValue = number | boolean | string | number[] | string[] | null;
 
@@ -46,6 +48,8 @@ export interface SeedNode {
   /** The model the geom draws, or 0. */
   prim: number;
   vertAnim: SeedVertAnim | null;
+  /** The geom's KEYS chunk, for ZMatPosAnim; only kept for geoms that have one. */
+  matPosKeys?: MatPosKeys | null;
   routines: SeedRoutine[];
 }
 

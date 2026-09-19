@@ -1,4 +1,13 @@
-import { PRIM_TYPE, type ClassRegistry, type GmsImage, type PrmFile, type SchemaRegistry } from '@hbm/formats';
+import {
+  CHUNK_KEYS,
+  PRIM_TYPE,
+  findGeomChunk,
+  readMatPosKeys,
+  type ClassRegistry,
+  type GmsImage,
+  type PrmFile,
+  type SchemaRegistry,
+} from '@hbm/formats';
 import { bindNodeProperties, type PrpStream, type SceneGraph } from '@hbm/scene';
 import type { SeedNode, SeedRoutine, SeedValue, SeedVertAnim, SimSeed } from './types';
 
@@ -15,6 +24,8 @@ export interface SeedInput {
   scene: string;
   graph: SceneGraph;
   gms: GmsImage;
+  /** The .BUF image: per-geom chunk data (animation keys) lives here. */
+  buf: Uint8Array;
   prp: PrpStream;
   prm: PrmFile;
   registry: ClassRegistry | null;
@@ -65,7 +76,7 @@ function pathResolver(graph: SceneGraph): (path: string) => number {
   };
 }
 
-export function buildSimSeed({ scene, graph, gms, prp, prm, registry, schemas }: SeedInput): SimSeed {
+export function buildSimSeed({ scene, graph, gms, buf, prp, prm, registry, schemas }: SeedInput): SimSeed {
   const view = new DataView(gms.image.buffer, gms.image.byteOffset, gms.image.byteLength);
   const floats = (at: number, n: number) => Array.from({ length: n }, (_, i) => view.getFloat32(at + i * 4, true));
   const resolve = pathResolver(graph);
@@ -100,6 +111,8 @@ export function buildSimSeed({ scene, graph, gms, prp, prm, registry, schemas }:
         refs,
       });
     }
+    // Only geoms whose routines read chunk data carry it, to keep seeds small.
+    const keys = routines.some((r) => r.className === 'ZMatPosAnim') && geom.rawDataOffset ? findGeomChunk(buf, geom.rawDataOffset, CHUNK_KEYS) : null;
     return {
       index: n.index,
       parent: n.parent,
@@ -111,6 +124,7 @@ export function buildSimSeed({ scene, graph, gms, prp, prm, registry, schemas }:
       pos: floats(geom.translationOffset, 3),
       prim: n.meshRoot,
       vertAnim: vertAnimInfo(prm, n.meshRoot),
+      ...(keys !== null && { matPosKeys: readMatPosKeys(buf, keys) }),
       routines,
     };
   });

@@ -30,7 +30,7 @@ const source = await openFileSource(path.join(gameDir, 'Scenes', `${values.scene
 const archive = await SceneArchive.open({ source, sceneFileName: `Scenes\\${values.scene.replace(/\//g, '\\')}.ZIP`, codec: nodeCodec });
 const [gms, buf, prp, prm] = await Promise.all([archive.gms(), archive.buf(), archive.prp(), archive.prm()]);
 const graph = buildSceneGraph({ gms, buf, prp, prm, registry });
-const seed = buildSimSeed({ scene: values.scene, graph, gms, prp, prm, registry, schemas });
+const seed = buildSimSeed({ scene: values.scene, graph, gms, buf, prp, prm, registry, schemas });
 await source.close();
 
 // Scene node ↔ pool ref, through the load-time remap.

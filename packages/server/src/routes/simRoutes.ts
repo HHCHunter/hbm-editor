@@ -12,8 +12,14 @@ export function registerSimRoutes(app: FastifyInstance, game: GameService): void
     const id = requireString(req.query, 'scene');
     const [registry, schemas] = await Promise.all([game.classRegistry(), game.schemas()]);
     return game.withScene(id, async (scene) => {
-      const [graph, gms, prp, prm] = await Promise.all([scene.graph(), scene.archive.gms(), scene.archive.prp(), scene.archive.prm()]);
-      return buildSimSeed({ scene: id, graph, gms, prp, prm, registry, schemas });
+      const [graph, gms, buf, prp, prm] = await Promise.all([
+        scene.graph(),
+        scene.archive.gms(),
+        scene.archive.buf(),
+        scene.archive.prp(),
+        scene.archive.prm(),
+      ]);
+      return buildSimSeed({ scene: id, graph, gms, buf, prp, prm, registry, schemas });
     });
   });
 }
