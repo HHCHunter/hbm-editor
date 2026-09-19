@@ -7,6 +7,7 @@ import { effectiveFlags, meshNodeIndices, positionBounds, TRANSFORM } from '../s
 import type { CameraState, EditorState, LoadedScene } from '../state/store';
 import { VERTICAL_FOV_DEG, cameraBasis, orbit, pan, zoom } from './camera';
 import { loadSceneMeshes, meshPartsOf, type MeshLoad, type MeshPartData } from './meshStore';
+import { blendFrames } from './morph';
 import { fetchGameTexture, levelFor, partGeometry } from './gameTextures';
 import { keepSkeletonsFor, skeletonFor } from './skeletonStore';
 
@@ -35,7 +36,15 @@ interface PartMesh {
   slots: Map<number, number>;
 }
 
-type ViewKey = Pick<EditorState['view'], 'W' | 'Li' | 'Tx'>;
+/** A vertex-animated part drawn on its own for one node, with its current frame's vertices. */
+interface Morph {
+  entry: PartMesh;
+  mesh: THREE.Mesh;
+  positions: Float32Array;
+  normals: Float32Array | null;
+}
+
+type ViewKey =Pick<EditorState['view'], 'W' | 'Li' | 'Tx'>;
 
 function nodeMatrix(transforms: Float32Array, index: number, out: THREE.Matrix4): THREE.Matrix4 {
   const t = transforms.subarray(index * TRANSFORM, (index + 1) * TRANSFORM);
@@ -67,6 +76,8 @@ export class SceneRenderer {
   private hiddenNodes: Uint8Array = new Uint8Array(0);
   private frozenNodes: Uint8Array = new Uint8Array(0);
   private playback: PlaybackView | null = null;
+  /** Nodes drawing a vertex-animation frame, by node. */
+  private morphs = new Map<number, Morph[]>();
 
   private materials = new Map<string, THREE.Material>();
   private textures = new Map<number, Promise<THREE.Texture | null>>();
@@ -123,6 +134,7 @@ export class SceneRenderer {
     if (!prev || prev.hidden !== state.hidden || prev.scene !== state.scene) {
       this.hiddenNodes = state.scene ? effectiveFlags(state.scene.graph.nodes, state.hidden) : new Uint8Array(0);
       for (const part of this.parts) this.placeInstances(part);
+      this.placeMorphs();
     }
     if (!prev || prev.frozen !== state.frozen || prev.scene !== state.scene) {
       this.frozenNodes = state.scene ? effectiveFlags(state.scene.graph.nodes, state.frozen) : new Uint8Array(0);
@@ -215,11 +227,15 @@ export class SceneRenderer {
     mesh.computeBoundingSphere();
   }
 
-  /** Where a node's models go: hidden by the editor or by the game shrinks them to nothing. */
+  /** Whether the editor or, while playing, the game hides a node. */
+  private nodeHidden(node: number): boolean {
+    return !!(this.hiddenNodes[node] || this.playback?.notDrawn[node]);
+  }
+
+  /** Where a node's models go: hidden ones, and ones drawn by their own morph mesh, shrink to nothing. */
   private instanceMatrix(node: number, out: THREE.Matrix4): THREE.Matrix4 {
-    const playback = this.playback;
-    if (this.hiddenNodes[node] || playback?.notDrawn[node]) return out.makeScale(0, 0, 0);
-    return nodeMatrix(playback?.world ?? this.loaded!.transforms, node, out);
+    if (this.nodeHidden(node) || this.morphs.has(node)) return out.makeScale(0, 0, 0);
+    return nodeMatrix(this.playback?.world ?? this.loaded!.transforms, node, out);
   }
 
   // ---------------------------------------------------------------- playback
@@ -231,24 +247,93 @@ export class SceneRenderer {
   setPlayback(view: PlaybackView | null, changed: readonly number[] | null): void {
     this.playback = view;
     if (!changed || !view) {
+      for (const node of [...this.morphs.keys()]) this.dropMorph(node);
+      if (view) view.vertAnimKeys.forEach((key, node) => !Number.isNaN(key) && this.updateMorph(node));
       for (const part of this.parts) this.placeInstances(part);
+      for (const node of this.morphs.keys()) this.placeMorph(node);
     } else {
       const m = new THREE.Matrix4();
       const touched = new Set<PartMesh>();
       for (const node of changed) {
+        this.updateMorph(node);
         for (const entry of this.instancesByNode.get(node) ?? []) {
           const slot = entry.slots.get(node);
           if (slot === undefined) continue;
           entry.mesh.setMatrixAt(slot, this.instanceMatrix(node, m));
           touched.add(entry);
         }
+        this.placeMorph(node);
       }
       for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
     }
     this.needsRender = true;
   }
 
+  /**
+   * A node showing a vertex-animation frame can't share its instanced models, so its animated parts
+   * get meshes of their own with the frame blended in.
+   */
+  private updateMorph(node: number): void {
+    const key = this.playback?.vertAnimKeys[node] ?? NaN;
+    if (Number.isNaN(key)) {
+      this.dropMorph(node);
+      return;
+    }
+    let list = this.morphs.get(node);
+    if (!list) {
+      list = [];
+      for (const entry of this.instancesByNode.get(node) ?? []) {
+        const { part } = entry;
+        if (part.frames < 2 || !part.framePositions) continue;
+        const positions = part.positions.slice();
+        const normals = part.frameNormals ? (part.normals?.slice() ?? null) : null;
+        const mesh = new THREE.Mesh(partGeometry({ ...part, positions, normals: normals ?? part.normals }), entry.mesh.material);
+        mesh.matrixAutoUpdate = false;
+        // The frames can move vertices outside frame 0's bounds.
+        mesh.frustumCulled = false;
+        this.models.add(mesh);
+        list.push({ entry, mesh, positions, normals });
+      }
+      if (!list.length) return;
+      this.morphs.set(node, list);
+    }
+    for (const morph of list) {
+      const { part } = morph.entry;
+      blendFrames(part.framePositions!, morph.positions.length, part.frames, key, morph.positions);
+      morph.mesh.geometry.getAttribute('position').needsUpdate = true;
+      if (morph.normals && part.frameNormals) {
+        blendFrames(part.frameNormals, morph.normals.length, part.frames, key, morph.normals);
+        morph.mesh.geometry.getAttribute('normal').needsUpdate = true;
+      }
+    }
+  }
+
+  private placeMorph(node: number): void {
+    const list = this.morphs.get(node);
+    if (!list || !this.loaded) return;
+    const hidden = this.nodeHidden(node);
+    for (const { entry, mesh } of list) {
+      mesh.material = entry.mesh.material;
+      mesh.visible = entry.mesh.visible && !hidden;
+      nodeMatrix(this.playback?.world ?? this.loaded.transforms, node, mesh.matrix);
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  private dropMorph(node: number): void {
+    for (const { mesh } of this.morphs.get(node) ?? []) {
+      this.models.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    this.morphs.delete(node);
+  }
+
+  private placeMorphs(): void {
+    for (const node of this.morphs.keys()) this.placeMorph(node);
+  }
+
   private clearModels(): void {
+    for (const node of [...this.morphs.keys()]) this.dropMorph(node);
     for (const { mesh } of this.parts) {
       mesh.geometry.dispose();
       mesh.dispose();
@@ -278,6 +363,7 @@ export class SceneRenderer {
 
   private applyFilters(): void {
     for (const part of this.parts) this.applyPartFilter(part);
+    this.placeMorphs();
   }
 
   private applyPartFilter(entry: PartMesh): void {

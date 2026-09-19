@@ -1,4 +1,4 @@
-import { Simulation, notDrawn, updateWorldTransforms, worldTransforms, type SimSeed } from '@hbm/sim';
+import { Simulation, notDrawn, updateWorldTransforms, vertAnimKey, worldTransforms, type SimSeed } from '@hbm/sim';
 import { getSimSeed } from '../api/endpoints';
 import { useEditor, type PlaybackStatus } from '../state/store';
 
@@ -12,6 +12,8 @@ export interface PlaybackView {
   world: Float32Array;
   /** 1 for nodes the game isn't drawing. */
   notDrawn: Uint8Array;
+  /** The vertex-animation key each node shows (see vertAnimKey), NaN for none. */
+  vertAnimKeys: Float32Array;
 }
 
 type Listener = (view: PlaybackView | null, changed: readonly number[] | null) => void;
@@ -78,7 +80,9 @@ async function ensureSession(): Promise<Session | null> {
   // The user may have opened another scene or reset while the seed loaded.
   if (useEditor.getState().scene?.id !== scene.id || useEditor.getState().playback !== 'loading') return null;
   const sim = new Simulation(loaded);
-  session = { sceneId: scene.id, sim, view: { world: worldTransforms(sim.nodes), notDrawn: notDrawn(sim.nodes) } };
+  const vertAnimKeys = new Float32Array(sim.nodes.length).fill(NaN);
+  for (const node of sim.nodes) vertAnimKeys[node.index] = vertAnimKey(node) ?? NaN;
+  session = { sceneId: scene.id, sim, view: { world: worldTransforms(sim.nodes), notDrawn: notDrawn(sim.nodes), vertAnimKeys } };
   emit(session.view, null);
   return session;
 }
@@ -91,6 +95,10 @@ function advance(s: Session, seconds: number): void {
     const before = s.view.notDrawn.slice();
     notDrawn(s.sim.nodes, s.view.notDrawn);
     for (let i = 0; i < before.length; i++) if (before[i] !== s.view.notDrawn[i]) changed.add(i);
+  }
+  for (const i of changes.vertAnim) {
+    s.view.vertAnimKeys[i] = vertAnimKey(s.sim.nodes[i]!) ?? NaN;
+    changed.add(i);
   }
   if (changed.size) emit(s.view, [...changed]);
 }

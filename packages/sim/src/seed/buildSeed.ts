@@ -28,16 +28,17 @@ function classChain(registry: ClassRegistry | null, className: string | null): s
 }
 
 /**
- * GetVertAnimInfo (prim manager vt[53]): the first mesh's key start, step and count. The engine
- * body isn't recovered; the PRM mesh fields it reads are frameStart, frameStep and numFrames.
+ * ZPrimControlWintel::GetVertAnimInfo 0x000872F0 (prim manager vt[53], decoded from the exe): an
+ * object header flagged as vertex-animated (property bit 2) gives the first mesh object's key
+ * start, step and count. A count of 1 is still "animated"; ZVertAnim then does nothing.
  */
 function vertAnimInfo(prm: PrmFile, prim: number): SeedVertAnim | null {
   const root = prim ? prm.objectHeader(prim) : null;
-  if (!root) return null;
+  if (!root || !(root.propertyFlags & 2)) return null;
   for (const object of prm.objects(root)) {
     if (object.type !== PRIM_TYPE.MESH) continue;
     const mesh = prm.mesh(object);
-    if (mesh && mesh.numFrames > 1) return { first: mesh.frameStart, step: Math.max(1, mesh.frameStep), count: mesh.numFrames };
+    if (mesh) return { first: mesh.frameStart, step: mesh.frameStep, count: mesh.numFrames };
   }
   return null;
 }

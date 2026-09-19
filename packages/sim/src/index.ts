@@ -6,7 +6,7 @@ export { CrtRandom, EngineRandom } from './rng';
 export { EVENT, EventList, MSG, Routine, STATUS, type SimContext } from './routine';
 export { CONTROL, SimNode, emptyChanges, type FrameChanges } from './world';
 export { Simulation, type SimulationOptions } from './simulation';
-export { TRANSFORM_FLOATS, notDrawn, updateWorldTransforms, worldTransforms } from './placement';
+export { TRANSFORM_FLOATS, notDrawn, updateWorldTransforms, vertAnimKey, worldTransforms } from './placement';
 export { CONTROLLERS, createRoutine, isSimulated } from './controllers/registry';
 export { rotateRows } from './controllers/spin';
 export { AffectedByLightSwitch, LightFlicker, LightOnOff } from './controllers/lights';

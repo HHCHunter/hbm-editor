@@ -17,7 +17,7 @@ export interface MeshPart {
   drawMode: number;
   weighted: boolean;
   staticShadow: boolean;
-  /** Only the first frame of morphing meshes is used. */
+  /** Vertex-animation frames the primitive stores; the mesh pack carries them all when above 1. */
   frames: number;
 }
 

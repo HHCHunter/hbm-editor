@@ -61,6 +61,20 @@ export function updateWorldTransforms(nodes: readonly SimNode[], world: Float32A
   return changed;
 }
 
+/**
+ * Which of the primitive's stored frames a vertex-animated node shows, as the old-mesh draw code
+ * works it out (0x00098C19, decoded from the exe): key = (frame − first) / step, 0 while the frame
+ * is 0. The whole part draws key ⌊k⌋ blended towards min(⌊k⌋ + 1, count − 1) by the fraction.
+ * Null when the node isn't showing an animation frame.
+ */
+export function vertAnimKey(node: SimNode): number | null {
+  const info = node.seed.vertAnim;
+  const frame = node.vertAnimFrame;
+  if (!info || frame === null || info.count < 2) return null;
+  if (frame === 0 || !info.step) return 0;
+  return Math.fround(Math.fround(frame - info.first) / info.step);
+}
+
 /** 1 for each node the game isn't drawing: deleted, inactive or hidden, itself or an ancestor. */
 export function notDrawn(nodes: readonly SimNode[], out: Uint8Array = new Uint8Array(nodes.length)): Uint8Array {
   for (const node of nodes) {

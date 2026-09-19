@@ -14,6 +14,10 @@ export interface MeshPartData {
   uvs: Float32Array | null;
   colors: Uint8Array;
   indices: Uint16Array;
+  /** Vertex animation: frame count, and every frame's positions and normals (frame 0 first); 1 and null otherwise. */
+  frames: number;
+  framePositions: Float32Array | null;
+  frameNormals: Float32Array | null;
 }
 
 const BATCH = 64;
@@ -77,6 +81,9 @@ function partData(part: MeshPackPart, body: Uint8Array): MeshPartData {
     uvs: part.uv ? f32(part.uv, 2) : null,
     colors: new Uint8Array(buffer, base + part.color[0], part.color[1] * 4),
     indices: orientTriangles(positions, normals, new Uint16Array(buffer, base + part.index[0], part.index[1])),
+    frames: part.frames ?? 1,
+    framePositions: part.framePositions ? f32(part.framePositions, 3) : null,
+    frameNormals: part.frameNormals ? f32(part.frameNormals, 3) : null,
   };
 }
 

@@ -30,6 +30,14 @@ export interface MeshPackPart {
   color: PackRange;
   /** u16 triangle-list indices. */
   index: PackRange;
+  /**
+   * Vertex-animated parts: how many frames the primitive stores, and every frame's positions and
+   * normals, frame after frame; `position` and `normal` are frame 0 at the start of these ranges.
+   * Absent for one frame.
+   */
+  frames?: number;
+  framePositions?: PackRange;
+  frameNormals?: PackRange | null;
 }
 
 export interface MeshPack {
@@ -56,8 +64,14 @@ export function encodeMeshPack(prm: PrmFile, parts: readonly MeshPart[]): Uint8A
   for (const part of parts) {
     const layout = part.stride === null ? null : (VERTEX_LAYOUTS as Record<number, VertexLayout>)[part.stride];
     if (!layout) continue;
-    const vertices = decodeVertices(prm.vertexBytes(part.subMesh, layout.stride), part.vertexCount, layout);
+    // Frames are stored one after another with the same layout, so one decode covers them all;
+    // frame 0's ranges are the start of the whole-animation ones.
+    const frames = Math.max(1, part.frames);
+    const count = part.vertexCount;
+    const vertices = decodeVertices(prm.vertexBytes(part.subMesh, layout.stride), count * frames, layout);
     const indices = prm.triangleIndices(part.subMesh);
+    const positions = add(view(vertices.positions), count * frames);
+    const normals = vertices.normals ? add(view(vertices.normals), count * frames) : null;
     packed.push({
       root: part.root,
       object: part.object,
@@ -65,13 +79,14 @@ export function encodeMeshPack(prm: PrmFile, parts: readonly MeshPart[]): Uint8A
       lodMask: part.lodMask,
       variantId: part.variantId,
       drawMode: part.drawMode,
-      vertexCount: part.vertexCount,
+      vertexCount: count,
       indexCount: indices.length,
-      position: add(view(vertices.positions), part.vertexCount),
-      normal: vertices.normals ? add(view(vertices.normals), part.vertexCount) : null,
-      uv: vertices.uvs ? add(view(vertices.uvs), part.vertexCount) : null,
-      color: add(vertices.colors, part.vertexCount),
+      position: [positions[0], count],
+      normal: normals && [normals[0], count],
+      uv: vertices.uvs ? add(view(vertices.uvs.subarray(0, count * 2)), count) : null,
+      color: add(vertices.colors.subarray(0, count * 4), count),
       index: add(view(indices), indices.length),
+      ...(frames > 1 && { frames, framePositions: positions, frameNormals: normals }),
     });
   }
 
