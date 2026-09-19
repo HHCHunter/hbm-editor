@@ -10,6 +10,9 @@ import {
   Simulation,
   addSeconds,
   ftol,
+  notDrawn,
+  updateWorldTransforms,
+  worldTransforms,
   type SeedNode,
   type SeedRoutine,
   type SimContext,
@@ -116,6 +119,29 @@ describe('CTimeOutDelete', () => {
     for (let i = 0; i < 2; i++) sim.step(0.1);
     expect(inactive(sim, 0)).toBe(true);
     expect(inactive(sim, 1)).toBe(true);
+  });
+});
+
+describe('placement', () => {
+  it('composes world transforms from the stored matrices and hides subtrees the game does', () => {
+    // The child is turned a quarter about Y (its +Z onto -X, stored rows reversed and transposed).
+    const s = seed([node(0, -1, 'Parent', 'ZGROUP'), node(1, 0, 'Child', 'ZSTDOBJ'), node(2, 1, 'Leaf', 'ZSTDOBJ')]);
+    s.nodes[0]!.pos = [5, 0, 0];
+    s.nodes[1]!.mat = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+    s.nodes[1]!.pos = [10, 0, 0];
+    s.nodes[2]!.pos = [0, 0, 1];
+    const sim = new Simulation(s);
+    const world = worldTransforms(sim.nodes);
+    const at = (i: number) => Array.from(world.subarray(i * 12 + 9, i * 12 + 12)).map((v) => Math.round(v * 1000) / 1000 + 0);
+    expect(at(1)).toEqual([15, 0, 0]);
+    expect(at(2)).toEqual([14, 0, 0]);
+
+    sim.setPos(sim.nodes[0]!, [0, 0, 0]);
+    expect(updateWorldTransforms(sim.nodes, world, [0])).toEqual([0, 1, 2]);
+    expect(at(2)).toEqual([9, 0, 0]);
+
+    sim.hide(sim.nodes[1]!, true);
+    expect(Array.from(notDrawn(sim.nodes))).toEqual([0, 1, 1]);
   });
 });
 

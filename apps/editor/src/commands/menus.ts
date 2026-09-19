@@ -59,6 +59,7 @@ export const MENU_LAYOUT: { id: string; label: string; items: Layout }[] = [
       },
     ],
   },
+  { id: 'playback', label: 'Playback', items: ['playback.play', 'playback.step', 'playback.reset'] },
   {
     id: 'window',
     label: 'Window',

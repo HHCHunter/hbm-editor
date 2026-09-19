@@ -15,6 +15,7 @@
     "@hbm/formats": "workspace:*",
     "@hbm/protocol": "workspace:*",
     "@hbm/scene": "workspace:*",
+    "@hbm/sim": "workspace:*",
     "fastify": "^5.2.1",
     "tsx": "^4.19.2"
   },

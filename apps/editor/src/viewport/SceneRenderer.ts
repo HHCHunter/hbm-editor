@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SurfaceDTO, TextureDTO } from '@hbm/protocol';
 import { drawsVariant, partHiddenReason } from '@hbm/scene';
 import { listTextures } from '../api/endpoints';
+import type { PlaybackView } from '../playback/playback';
 import { effectiveFlags, meshNodeIndices, positionBounds, TRANSFORM } from '../scene/sceneModel';
 import type { CameraState, EditorState, LoadedScene } from '../state/store';
 import { VERTICAL_FOV_DEG, cameraBasis, orbit, pan, zoom } from './camera';
@@ -30,6 +31,8 @@ interface PartMesh {
   mesh: THREE.InstancedMesh;
   /** Node index per instance. */
   nodes: number[];
+  /** Instance index by node. */
+  slots: Map<number, number>;
 }
 
 type ViewKey = Pick<EditorState['view'], 'W' | 'Li' | 'Tx'>;
@@ -63,6 +66,7 @@ export class SceneRenderer {
   private instancesByNode = new Map<number, PartMesh[]>();
   private hiddenNodes: Uint8Array = new Uint8Array(0);
   private frozenNodes: Uint8Array = new Uint8Array(0);
+  private playback: PlaybackView | null = null;
 
   private materials = new Map<string, THREE.Material>();
   private textures = new Map<number, Promise<THREE.Texture | null>>();
@@ -136,6 +140,7 @@ export class SceneRenderer {
     this.clearModels();
     this.clearSkeletons();
     this.loaded = scene;
+    this.playback = null;
     this.textureInfo = null;
     this.textureFailureReported = false;
     if (!scene) return;
@@ -187,7 +192,7 @@ export class SceneRenderer {
       const geometry = partGeometry(part);
 
       const mesh = new THREE.InstancedMesh(geometry, this.materialFor(part.materialSlot), drawn.length);
-      const entry: PartMesh = { part, mesh, nodes: drawn };
+      const entry: PartMesh = { part, mesh, nodes: drawn, slots: new Map(drawn.map((n, i) => [n, i])) };
       this.placeInstances(entry);
       this.applyPartFilter(entry);
       this.models.add(mesh);
@@ -203,13 +208,44 @@ export class SceneRenderer {
 
   private placeInstances(entry: PartMesh): void {
     const { mesh, nodes } = entry;
-    const transforms = this.loaded?.transforms;
-    if (!transforms) return;
+    if (!this.loaded) return;
     const m = new THREE.Matrix4();
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    nodes.forEach((node, i) => mesh.setMatrixAt(i, this.hiddenNodes[node] ? zero : nodeMatrix(transforms, node, m)));
+    nodes.forEach((node, i) => mesh.setMatrixAt(i, this.instanceMatrix(node, m)));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
+  }
+
+  /** Where a node's models go: hidden by the editor or by the game shrinks them to nothing. */
+  private instanceMatrix(node: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const playback = this.playback;
+    if (this.hiddenNodes[node] || playback?.notDrawn[node]) return out.makeScale(0, 0, 0);
+    return nodeMatrix(playback?.world ?? this.loaded!.transforms, node, out);
+  }
+
+  // ---------------------------------------------------------------- playback
+
+  /**
+   * Draw the simulation's state instead of the authored one, or go back to it with null. `changed`
+   * lists the nodes to update; null redraws every instance.
+   */
+  setPlayback(view: PlaybackView | null, changed: readonly number[] | null): void {
+    this.playback = view;
+    if (!changed || !view) {
+      for (const part of this.parts) this.placeInstances(part);
+    } else {
+      const m = new THREE.Matrix4();
+      const touched = new Set<PartMesh>();
+      for (const node of changed) {
+        for (const entry of this.instancesByNode.get(node) ?? []) {
+          const slot = entry.slots.get(node);
+          if (slot === undefined) continue;
+          entry.mesh.setMatrixAt(slot, this.instanceMatrix(node, m));
+          touched.add(entry);
+        }
+      }
+      for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.needsRender = true;
   }
 
   private clearModels(): void {

@@ -12,6 +12,7 @@ import { registerLocRoutes } from './routes/locRoutes';
 import { registerMaterialRoutes } from './routes/materialRoutes';
 import { registerSceneRoutes } from './routes/sceneRoutes';
 import { registerScriptRoutes } from './routes/scriptRoutes';
+import { registerSimRoutes } from './routes/simRoutes';
 import { registerHostGuard } from './security/hostGuard';
 import { registerTokenGuard } from './security/sessionToken';
 import { VERSION } from './version';
@@ -68,6 +69,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   registerScriptRoutes(app, game);
   registerMaterialRoutes(app, game);
   registerAnimationRoutes(app, game);
+  registerSimRoutes(app, game);
 
   if (opts.staticDir && existsSync(opts.staticDir)) {
     await app.register(fastifyStatic, { root: opts.staticDir });

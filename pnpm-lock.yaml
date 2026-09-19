@@ -47,6 +47,9 @@ importers:
       '@hbm/scene':
         specifier: workspace:*
         version: link:../../packages/scene
+      '@hbm/sim':
+        specifier: workspace:*
+        version: link:../../packages/sim
       immer:
         specifier: ^10.1.1
         version: 10.2.0
@@ -163,6 +166,9 @@ importers:
       '@hbm/scene':
         specifier: workspace:*
         version: link:../scene
+      '@hbm/sim':
+        specifier: workspace:*
+        version: link:../sim
       fastify:
         specifier: ^5.2.1
         version: 5.12.5

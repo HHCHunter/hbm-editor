@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { EditorStore } from '../state/store';
 
-export type Category = 'File' | 'Edit' | 'Selection' | 'View' | 'Camera' | 'Outliner' | 'Window' | 'Help';
+export type Category = 'File' | 'Edit' | 'Selection' | 'View' | 'Camera' | 'Outliner' | 'Playback' | 'Window' | 'Help';
 
 /**
  * Where a command's keyboard shortcut works. A key bound in a narrower scope wins over the same

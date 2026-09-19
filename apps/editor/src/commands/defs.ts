@@ -12,11 +12,14 @@ import {
   LayoutTemplate,
   Lock,
   Maximize2,
+  Play,
   Redo2,
   RotateCcw,
   Scan,
   Search,
   Settings,
+  Square,
+  StepForward,
   Sun,
   SunDim,
   Undo2,
@@ -47,6 +50,7 @@ import {
   zoomExtents,
   zoomSelected,
 } from '../state/actions';
+import { pause, play, reset, step } from '../playback/playback';
 import { nodeLabel } from '../scene/sceneModel';
 import { BROWSER_TAB_PREFIX, useLayout } from '../shell/layoutStore';
 import { useEditor, type BrowserTab, type ViewFlag } from '../state/store';
@@ -419,6 +423,42 @@ export const COMMANDS: EditorCommand[] = [
     description: 'Close every group in the outliner',
     disabledReason: needScene,
     run: () => setAllExpanded(false),
+  },
+
+  // ---------------------------------------------------------------- playback (a temporary transport)
+  {
+    id: 'playback.play',
+    title: 'Play',
+    category: 'Playback',
+    description: 'Run the scene from its loaded state: lights, animated props and timers. Characters and scripts come later.',
+    icon: Play,
+    keywords: ['simulate', 'run', 'pause', 'start'],
+    scope: 'sceneView',
+    label: ({ state }) => (state.playback === 'playing' ? 'Pause' : state.playback === 'paused' ? 'Resume' : 'Play'),
+    disabledReason: (ctx) => needSceneView(ctx) ?? (ctx.state.playback === 'loading' ? 'Playback is starting' : null),
+    run: ({ state }) => (state.playback === 'playing' ? pause() : play()),
+  },
+  {
+    id: 'playback.step',
+    title: 'Step Frame',
+    category: 'Playback',
+    description: 'Pause and run one frame',
+    icon: StepForward,
+    keywords: ['next frame', 'advance'],
+    scope: 'sceneView',
+    disabledReason: (ctx) => needSceneView(ctx) ?? (ctx.state.playback === 'loading' ? 'Playback is starting' : null),
+    run: () => step(),
+  },
+  {
+    id: 'playback.reset',
+    title: 'Stop and Reset',
+    category: 'Playback',
+    description: 'Stop playback and show the scene as it loads again',
+    icon: Square,
+    keywords: ['stop', 'rewind', 'restart'],
+    scope: 'sceneView',
+    disabledReason: ({ state }) => (state.playback === 'stopped' ? 'Nothing is playing' : null),
+    run: () => reset(),
   },
 
   // ---------------------------------------------------------------- window

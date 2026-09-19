@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { subscribePlayback } from '../../playback/playback';
 import { openDialog, pickFromViewport, setCamera } from '../../state/actions';
 import { startUp } from '../../state/sceneLoader';
 import { useEditor, type EditorState } from '../../state/store';
@@ -39,8 +40,10 @@ export function Viewport() {
     const unsubscribe = useEditor.subscribe((state, prev) => {
       if (DRAWN.some((key) => state[key] !== prev[key])) renderer.update(state);
     });
+    const stopPlayback = subscribePlayback((view, changed) => renderer.setPlayback(view, changed));
     return () => {
       unsubscribe();
+      stopPlayback();
       renderer.dispose();
     };
   }, []);

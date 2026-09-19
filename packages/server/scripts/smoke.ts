@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveGameDir } from '@hbm/formats/node';
 import type { SceneGraphDTO, SceneListItemDTO, TextureDTO } from '@hbm/protocol';
+import { Simulation, type SimSeed } from '@hbm/sim';
 import { buildApp } from '../src/app';
 
 // Asks the server for every real scene's graph, surfaces, textures, a mesh batch, a texture image
@@ -53,13 +54,28 @@ try {
       }
     }
 
+    // Every scene's playback seed loads and runs ten seconds without an error.
+    const simRes = await get(`/api/scene/sim?${q}`);
+    let simText = '';
+    if (simRes.statusCode === 200) {
+      try {
+        const sim = new Simulation(simRes.json<SimSeed>());
+        for (let i = 0; i < 300; i++) sim.step(1 / 30);
+        simText = `${sim.events.updatedCount()} updating`;
+      } catch (err) {
+        failures.push(`simulating ${id}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+      }
+    }
+
     const loc = await app.inject({ method: 'GET', url: `/api/scene/loc/children?${q}`, headers: { host: `127.0.0.1:${PORT}` } });
     requests++;
     // Loader_Sequence scenes have no localisation database, which is a 404 by design.
     if (loc.statusCode !== 200 && !(loc.statusCode === 404 && id.endsWith('Loader_Sequence'))) {
       failures.push(`loc/children for ${id} -> ${loc.statusCode}`);
     }
-    console.log(`${id.padEnd(28)} ${String(textures.length).padStart(5)} textures ${String(parts).padStart(6)} parts  ${((performance.now() - started) / 1000).toFixed(2)} s`);
+    console.log(
+      `${id.padEnd(28)} ${String(textures.length).padStart(5)} textures ${String(parts).padStart(6)} parts  ${simText.padEnd(14)} ${((performance.now() - started) / 1000).toFixed(2)} s`,
+    );
   }
 } finally {
   await app.close();

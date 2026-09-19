@@ -1,4 +1,4 @@
-import { Box, FolderTree, MoreHorizontal, Search, Sun } from 'lucide-react';
+import { Box, FolderTree, MoreHorizontal, Pause, Play, Search, Sun } from 'lucide-react';
 import { CommandButton } from '../../commands/CommandButton';
 import { CommandMenuButton } from '../../commands/CommandMenuButton';
 import { executeCommand, openPalette, useCommandState, useShortcut } from '../../commands';
@@ -41,6 +41,7 @@ export function MainToolbar() {
   const unlit = useCommandState('view.modeUnlit');
   const wireframe = useCommandState('view.modeWireframe');
   const mode = [lit, unlit, wireframe].find((m) => m.checked) ?? lit;
+  const playing = useEditor((s) => s.playback === 'playing');
 
   return (
     <Toolbar label="Main toolbar" className="main-toolbar">
@@ -80,6 +81,11 @@ export function MainToolbar() {
       </button>
 
       <div className="main-toolbar-side main-toolbar-view">
+        {/* A temporary transport until playback gets its own design. */}
+        <CommandButton command="playback.play" iconOnly icon={playing ? Pause : Play} />
+        <CommandButton command="playback.step" iconOnly />
+        <CommandButton command="playback.reset" iconOnly />
+        <ToolbarSeparator />
         <CommandButton command="camera.frameAll">Frame All</CommandButton>
         <CommandButton command="camera.frameSelected">Frame Selected</CommandButton>
         <CommandMenuButton label="View mode" layout={VIEW_MODES} icon={Sun} description={mode.disabledReason ?? 'Lit, unlit or wireframe'}>
@@ -87,7 +93,11 @@ export function MainToolbar() {
         </CommandMenuButton>
       </div>
       <div className="main-toolbar-more">
-        <CommandMenuButton label="More" icon={MoreHorizontal} layout={['camera.frameAll', 'camera.frameSelected', '-', ...VIEW_MODES]} />
+        <CommandMenuButton
+          label="More"
+          icon={MoreHorizontal}
+          layout={['playback.play', 'playback.step', 'playback.reset', '-', 'camera.frameAll', 'camera.frameSelected', '-', ...VIEW_MODES]}
+        />
       </div>
     </Toolbar>
   );

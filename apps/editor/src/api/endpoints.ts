@@ -15,6 +15,7 @@ import type {
   TextureDTO,
 } from '@hbm/protocol';
 import { decodeMeshPack, type MeshPack } from '@hbm/scene';
+import type { SimSeed } from '@hbm/sim';
 import { getBytes, getJson, postJson } from './client';
 
 const query = (params: Record<string, string | number | undefined>) => {
@@ -59,6 +60,9 @@ export const getSkeleton = (scene: string, root: number) => getJson<SkeletonDTO>
 export const getSceneAnimations = (scene: string) => getJson<SceneAnimationsDTO>(sceneUrl('animations', scene));
 
 export const getSceneScripts = (scene: string) => getJson<SceneScriptsDTO>(sceneUrl('scripts', scene));
+
+/** The scene's state after loading, for playback. */
+export const getSimSeed = (scene: string) => getJson<SimSeed>(sceneUrl('sim', scene));
 
 export const locChildren = (scene: string, path: string) => getJson<LocEntryDTO[]>(sceneUrl('loc/children', scene, { path }));
 export const locLookup = (scene: string, path: string) => getJson<LocLookupDTO>(sceneUrl('loc/lookup', scene, { path }));

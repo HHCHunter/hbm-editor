@@ -15,6 +15,7 @@
     "@floating-ui/react-dom": "^2.1.9",
     "@hbm/protocol": "workspace:*",
     "@hbm/scene": "workspace:*",
+    "@hbm/sim": "workspace:*",
     "immer": "^10.1.1",
     "lucide-react": "^1.47.0",
     "react": "^18.3.1",

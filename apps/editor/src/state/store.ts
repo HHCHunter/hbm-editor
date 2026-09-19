@@ -51,6 +51,8 @@ export interface MeshProgress {
 export type BrowserTab = 'textures' | 'materials' | 'localisation' | 'scripts' | 'animations';
 export type DialogName = 'gamePicker' | 'sceneOpen' | 'settings' | 'palette' | 'keybindings';
 export type SelMode = 'Geom' | 'Group';
+/** Mission playback: stopped shows the scene as authored; the others show the simulation. */
+export type PlaybackStatus = 'stopped' | 'loading' | 'playing' | 'paused';
 
 export interface ViewportFilters {
   /** The LOD level drawn; parts whose mask lacks it are skipped. */
@@ -89,6 +91,7 @@ export interface EditorState {
   statusMsg: string;
   undoStack: Edit[];
   redoStack: Edit[];
+  playback: PlaybackStatus;
 }
 
 export interface EditorStore extends EditorState {
@@ -126,6 +129,7 @@ export function initialEditorState(): EditorState {
     statusMsg: 'Connecting to the local server…',
     undoStack: [],
     redoStack: [],
+    playback: 'stopped',
   };
 }
 

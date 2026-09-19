@@ -32,6 +32,7 @@ export const DEFAULT_KEYMAP: Readonly<Record<string, readonly Chord[]>> = {
   'window.scripts': ['Alt+5'],
   'window.animations': ['Alt+6'],
   'window.maximiseBrowser': ['Shift+Space'],
+  'playback.play': ['Alt+P'],
 };
 
 const KEY = 'hbm-editor:keymap';

@@ -272,4 +272,10 @@ export class EventList {
   *updated(): Generator<Routine> {
     for (let list = 8; list >= 0; list--) for (let r = this.heads[list] ?? null; r; r = r.next) yield r;
   }
+
+  updatedCount(): number {
+    let n = 0;
+    for (const r of this.updated()) if (r) n++;
+    return n;
+  }
 }
