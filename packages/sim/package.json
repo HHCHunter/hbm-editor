@@ -1,0 +1,25 @@
+{
+  "name": "@hbm/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./seed": "./src/seed/buildSeed.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "trace-check": "tsx scripts/traceCheck.ts"
+  },
+  "dependencies": {
+    "@hbm/formats": "workspace:*",
+    "@hbm/scene": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

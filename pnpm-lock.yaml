@@ -180,6 +180,28 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.3)(jsdom@25.0.1)
 
+  packages/sim:
+    dependencies:
+      '@hbm/formats':
+        specifier: workspace:*
+        version: link:../formats
+      '@hbm/scene':
+        specifier: workspace:*
+        version: link:../scene
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.3
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.13
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.3)(jsdom@25.0.1)
+
 packages:
 
   '@asamuzakjp/css-color@3.2.0':

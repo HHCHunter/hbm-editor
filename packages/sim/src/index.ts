@@ -1,0 +1,13 @@
+// Mission simulation: the engine's frame loop, event lists and routines, ported from the
+// recompilation, running on a scene's loaded state. Pure TypeScript, like @hbm/formats.
+
+export { SceneClock, TICKS_PER_SECOND, addSeconds, ftol, subtractSeconds, ticksToSeconds } from './clock';
+export { CrtRandom, EngineRandom } from './rng';
+export { EVENT, EventList, MSG, Routine, STATUS, type SimContext } from './routine';
+export { CONTROL, SimNode, emptyChanges, type FrameChanges } from './world';
+export { Simulation, type SimulationOptions } from './simulation';
+export { CONTROLLERS, createRoutine, isSimulated } from './controllers/registry';
+export { rotateRows } from './controllers/spin';
+export { AffectedByLightSwitch, LightFlicker, LightOnOff } from './controllers/lights';
+export { LightSwitch } from './controllers/lightSwitch';
+export type { SeedNode, SeedRoutine, SeedValue, SeedVertAnim, SimSeed } from './seed/types';

@@ -28,7 +28,7 @@ export default tseslint.config(
   },
   {
     // Format and scene code also runs in the browser, so file access and zlib stay on the server.
-    files: ['packages/formats/src/**/*.ts', 'packages/scene/src/**/*.ts'],
+    files: ['packages/formats/src/**/*.ts', 'packages/scene/src/**/*.ts', 'packages/sim/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -42,5 +42,10 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // Routine base classes spell out the engine's virtual signatures; overrides use the arguments.
+    files: ['packages/sim/src/**/*.ts'],
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
   },
 );
