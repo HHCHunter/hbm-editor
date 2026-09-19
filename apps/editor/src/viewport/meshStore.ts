@@ -18,6 +18,10 @@ export interface MeshPartData {
   frames: number;
   framePositions: Float32Array | null;
   frameNormals: Float32Array | null;
+  /** Skinned parts: the bones its palette slots name (empty otherwise), and per-vertex weights and slots (4 each). */
+  palette: number[];
+  weights: Float32Array | null;
+  slots: Uint8Array | null;
 }
 
 const BATCH = 64;
@@ -84,6 +88,9 @@ function partData(part: MeshPackPart, body: Uint8Array): MeshPartData {
     frames: part.frames ?? 1,
     framePositions: part.framePositions ? f32(part.framePositions, 3) : null,
     frameNormals: part.frameNormals ? f32(part.frameNormals, 3) : null,
+    palette: part.palette ?? [],
+    weights: part.weights ? f32(part.weights, 4) : null,
+    slots: part.slots ? new Uint8Array(buffer, base + part.slots[0], part.slots[1] * 4) : null,
   };
 }
 

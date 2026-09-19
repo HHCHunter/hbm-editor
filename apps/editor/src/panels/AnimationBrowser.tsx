@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { previewProblem, previewState, startClipPreview, stopClipPreview, subscribePreviewState } from '../playback/clipPreview';
 import type { AnimationClipDTO, SceneAnimationsDTO } from '@hbm/protocol';
 import { getSceneAnimations } from '../api/endpoints';
 import { useAsync } from '../hooks/useAsync';
@@ -36,6 +37,28 @@ const COLUMNS: Column<AnimationClipDTO>[] = [
   { id: 'data', header: 'Data', width: 11, sortValue: clipKind, cell: clipKind },
 ];
 
+function PreviewControls({ clip, data }: { clip: AnimationClipDTO; data: SceneAnimationsDTO }) {
+  const selected = useEditor((s) => (s.sel.length === 1 ? s.sel[0]! : null));
+  const playing = useSyncExternalStore(subscribePreviewState, previewState);
+  const problem = useEditor(() => previewProblem(clip, selected));
+  const thisClip = playing?.clip === clip.index;
+  return (
+    <div className="preview-controls">
+      {thisClip ? (
+        <Button onClick={stopClipPreview}>Stop</Button>
+      ) : (
+        <Button
+          aria-disabled={problem ? true : undefined}
+          onClick={() => void (problem ? useEditor.getState().status(problem) : startClipPreview(clip, selected!, data.boneNames))}
+        >
+          Play on Selection
+        </Button>
+      )}
+      {problem && !thisClip && <span className="list-meta">{problem}</span>}
+    </div>
+  );
+}
+
 function ClipDetail({ clip, data, onBack }: { clip: AnimationClipDTO; data: SceneAnimationsDTO; onBack: () => void }) {
   return (
     <section className="side-detail bevel-in" aria-label={`Clip ${clip.name}`}>
@@ -43,6 +66,7 @@ function ClipDetail({ clip, data, onBack }: { clip: AnimationClipDTO; data: Scen
         ‹ All collections
       </Button>
       <h3 className="tex-title">{clip.name}</h3>
+      <PreviewControls clip={clip} data={data} />
       <dl className="kv">
         <dt>Length</dt>
         <dd>
@@ -117,7 +141,10 @@ export function AnimationBrowser() {
           count={data.value ? `${shown.length} of ${data.value.clips.length} clips` : undefined}
         />
       </div>
-      <p className="browser-summary">Playback isn&apos;t available yet: the game&apos;s clip format is only partly understood.</p>
+      <p className="browser-summary">
+        Clips with bone rotations (animals, weapons, props) play on a selected object. Human-state clips, which drive the characters&apos; bodies,
+        can&apos;t play yet.
+      </p>
       <BrowserSplit
         id="animations.detail"
         label="Resize the clip details"

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { subscribeClipPreview } from '../../playback/clipPreview';
 import { subscribePlayback } from '../../playback/playback';
 import { openDialog, pickFromViewport, setCamera } from '../../state/actions';
 import { startUp } from '../../state/sceneLoader';
@@ -41,9 +42,11 @@ export function Viewport() {
       if (DRAWN.some((key) => state[key] !== prev[key])) renderer.update(state);
     });
     const stopPlayback = subscribePlayback((view, changed) => renderer.setPlayback(view, changed));
+    const stopPreview = subscribeClipPreview((node, skins) => renderer.setSkinPose(node, skins));
     return () => {
       unsubscribe();
       stopPlayback();
+      stopPreview();
       renderer.dispose();
     };
   }, []);

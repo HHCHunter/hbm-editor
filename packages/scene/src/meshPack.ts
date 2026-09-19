@@ -38,6 +38,13 @@ export interface MeshPackPart {
   frames?: number;
   framePositions?: PackRange;
   frameNormals?: PackRange | null;
+  /**
+   * Skinned parts: the bone indices the palette slots name, and for weighted parts four f32 weights
+   * and four u8 palette slots per vertex. A rigid part (no weights) follows `palette[0]` entirely.
+   */
+  palette?: number[];
+  weights?: PackRange;
+  slots?: PackRange;
 }
 
 export interface MeshPack {
@@ -87,6 +94,13 @@ export function encodeMeshPack(prm: PrmFile, parts: readonly MeshPart[]): Uint8A
       color: add(vertices.colors.subarray(0, count * 4), count),
       index: add(view(indices), indices.length),
       ...(frames > 1 && { frames, framePositions: positions, frameNormals: normals }),
+      ...(part.palette.length > 0 && { palette: part.palette }),
+      ...(part.palette.length > 0 &&
+        vertices.blendWeights &&
+        vertices.blendIndices && {
+          weights: add(view(vertices.blendWeights.subarray(0, count * 4)), count),
+          slots: add(vertices.blendIndices.subarray(0, count * 4), count),
+        }),
     });
   }
 

@@ -112,6 +112,8 @@ export {
   type AnmClip,
   type AnmFile,
 } from './anm/anm';
+export { CHANNEL, depackVector } from './anm/streamPacker';
+export { normalizeQuat, quatBlend } from './math/quatBlend';
 export {
   PRIM_SUBTYPE_RIGID,
   PRIM_SUBTYPE_WEIGHTED,

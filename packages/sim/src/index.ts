@@ -12,4 +12,5 @@ export { rotateRows } from './controllers/spin';
 export { AffectedByLightSwitch, LightFlicker, LightOnOff } from './controllers/lights';
 export { LightSwitch } from './controllers/lightSwitch';
 export { MatPosAnim, RunMatPosAnim } from './controllers/matPosAnim';
+export { Pose, matrixToQuat, quatToMatrix, type QuatClip, type RigBone } from './animation/pose';
 export type { SeedNode, SeedRoutine, SeedValue, SeedVertAnim, SimSeed } from './seed/types';

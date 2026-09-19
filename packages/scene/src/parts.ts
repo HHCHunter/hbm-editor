@@ -1,4 +1,4 @@
-import { PRIM_SUBTYPE_WEIGHTED, layoutForMaterialClass, type MatFile, type PrmFile, type PrimSubMesh } from '@hbm/formats';
+import { PRIM_SUBTYPE_RIGID, PRIM_SUBTYPE_WEIGHTED, layoutForMaterialClass, type MatFile, type PrmFile, type PrimSubMesh } from '@hbm/formats';
 
 /** One drawable submesh of a model root, with what the renderer needs to filter and shade it. */
 export interface MeshPart {
@@ -19,6 +19,8 @@ export interface MeshPart {
   staticShadow: boolean;
   /** Vertex-animation frames the primitive stores; the mesh pack carries them all when above 1. */
   frames: number;
+  /** Skinned parts: the bones the blend indices address (weighted), or the one bone a rigid part follows. */
+  palette: number[];
 }
 
 /** Every submesh under an object-header root, in object-table order. */
@@ -30,6 +32,9 @@ export function meshParts(prm: PrmFile, mat: MatFile, root: number): MeshPart[] 
     const mesh = prm.mesh(object);
     if (!mesh) continue;
     const weighted = object.subType === PRIM_SUBTYPE_WEIGHTED;
+    // Only 0x40-byte mesh records carry a palette; a rigid subtype names its one bone inline.
+    const skinned = object.descriptorSize >= 0x40 && !mesh.staticShadow && (weighted || object.subType === PRIM_SUBTYPE_RIGID);
+    const palette = skinned ? prm.bonePalette(mesh) : [];
     const material = mat.bySlot.get(object.materialId);
     const layout = material ? layoutForMaterialClass(material.className, weighted) : null;
     for (const subMesh of prm.subMeshes(mesh)) {
@@ -47,6 +52,7 @@ export function meshParts(prm: PrmFile, mat: MatFile, root: number): MeshPart[] 
         weighted,
         staticShadow: mesh.staticShadow,
         frames: mesh.numFrames,
+        palette,
       });
     }
   }

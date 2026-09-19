@@ -170,7 +170,15 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
       if (!skeleton) throw new HttpError(404, `${id} model ${root} has no skeleton`);
       return {
         root,
-        bones: skeleton.bones.map(({ index, name, parent, id: boneId, bodyPart, global }) => ({ index, name, parent, id: boneId, bodyPart, global })),
+        bones: skeleton.bones.map(({ index, name, parent, id: boneId, bodyPart, global, local }) => ({
+          index,
+          name,
+          parent,
+          id: boneId,
+          bodyPart,
+          global,
+          local,
+        })),
       };
     });
   });

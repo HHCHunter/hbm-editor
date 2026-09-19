@@ -7,8 +7,8 @@ import { decodeText } from '../binary/text';
 //   flags bit 31: has children; bit 30: children follow a table (+0x14 + tableSize*4) instead of +0x10;
 //   low 30 bits: extent including the header. Data is at +[+8] when either top bit is set, else +8.
 // The manager block holds a 13-dword header (0x34 bytes), the clip headers (0x40 each), the packed
-// key data, then NUL-separated bone, animation and pose names. Clip decoding (the shared bitstream
-// decoder 0x00188C10, StateFit) is not reimplemented, so only the headers are read here.
+// key data, then NUL-separated bone, animation and pose names. The streams themselves decode with
+// depackVector (streamPacker.ts); human-state clips also need StateFit, which isn't ported yet.
 
 export interface AnmChunk {
   offset: number;
@@ -43,6 +43,15 @@ export interface AnmClip {
   /** Bone ids the clip animates (the root track id 0x38 included when present). */
   boneIds: number[];
   soundIndex: number;
+  /**
+   * Absolute byte offsets in the file of the clip's streams (Header +0x10 state, +0x14 quaternions,
+   * +0x18 ground, +0x20 pose), or null when absent. Under mask 0x10 the state offset holds the bone
+   * list instead.
+   */
+  stateData: number | null;
+  quatData: number | null;
+  groundData: number | null;
+  poseData: number | null;
 }
 
 export interface AnmFile {
@@ -52,6 +61,8 @@ export interface AnmFile {
   boneNames: string[];
   poseNames: string[];
   clips: AnmClip[];
+  /** Where the clips' packed stream data ends (the bone names follow). */
+  dataEnd: number;
   problems: string[];
 }
 
@@ -107,7 +118,7 @@ export function readAnm(bytes: Uint8Array): AnmFile {
   // The manager block: found by chunk type in shipped files; the caller that hands it to
   // LoadDataBlock isn't reimplemented yet.
   const manager = root.children.find((c) => c.type === ANM_CHUNK.MANAGER);
-  if (!manager) return { root, collections, boneNames: [], poseNames: [], clips: [], problems: ['no manager block'] };
+  if (!manager) return { root, collections, boneNames: [], poseNames: [], clips: [], dataEnd: 0, problems: ['no manager block'] };
 
   const m = manager.data;
   const u32 = (at: number) => view.getUint32(at, true);
@@ -118,7 +129,7 @@ export function readAnm(bytes: Uint8Array): AnmFile {
   const animNamesAt = boneNamesAt + boneNamesSize!;
   const poseNamesAt = animNamesAt + animNamesSize!;
   if (poseNamesAt + poseNamesSize! > bytes.length) {
-    return { root, collections, boneNames: [], poseNames: [], clips: [], problems: ['manager block runs past the end'] };
+    return { root, collections, boneNames: [], poseNames: [], clips: [], dataEnd: 0, problems: ['manager block runs past the end'] };
   }
   const boneNames = names(bytes, boneNamesAt, boneNamesSize!, boneCount!);
   const animNames = names(bytes, animNamesAt, animNamesSize!, animNameCount!);
@@ -132,6 +143,8 @@ export function readAnm(bytes: Uint8Array): AnmFile {
     const stateOffset = view.getInt32(h + 0x10, true);
     const quatOffset = view.getInt32(h + 0x14, true);
     const groundOffset = view.getInt32(h + 0x18, true);
+    const poseOffset = view.getInt32(h + 0x20, true);
+    const stream = (offset: number) => (offset >= 0 && dataBlock + offset < boneNamesAt ? dataBlock + offset : null);
 
     // Bone ids: an explicit list (count, then u32 ids) or the quat track's own table (u8 count, u16 ids).
     let boneIds: number[] = [];
@@ -160,7 +173,11 @@ export function readAnm(bytes: Uint8Array): AnmFile {
       blendFrames: view.getFloat32(h + 0x24, true),
       boneIds,
       soundIndex: view.getInt32(h + 0x38, true),
+      stateData: stream(stateOffset),
+      quatData: mask & CLIP_QUATS ? stream(quatOffset) : null,
+      groundData: stream(groundOffset),
+      poseData: mask & CLIP_POSE ? stream(poseOffset) : null,
     });
   }
-  return { root, collections, boneNames, poseNames, clips, problems };
+  return { root, collections, boneNames, poseNames, clips, dataEnd: boneNamesAt, problems };
 }

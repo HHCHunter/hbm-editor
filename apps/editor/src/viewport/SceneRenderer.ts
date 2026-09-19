@@ -7,7 +7,7 @@ import { effectiveFlags, meshNodeIndices, positionBounds, TRANSFORM } from '../s
 import type { CameraState, EditorState, LoadedScene } from '../state/store';
 import { VERTICAL_FOV_DEG, cameraBasis, orbit, pan, zoom } from './camera';
 import { loadSceneMeshes, meshPartsOf, type MeshLoad, type MeshPartData } from './meshStore';
-import { blendFrames } from './morph';
+import { blendFrames, skinVertices } from './morph';
 import { fetchGameTexture, levelFor, partGeometry } from './gameTextures';
 import { keepSkeletonsFor, skeletonFor } from './skeletonStore';
 
@@ -76,8 +76,10 @@ export class SceneRenderer {
   private hiddenNodes: Uint8Array = new Uint8Array(0);
   private frozenNodes: Uint8Array = new Uint8Array(0);
   private playback: PlaybackView | null = null;
-  /** Nodes drawing a vertex-animation frame, by node. */
+  /** Nodes drawing a vertex-animation frame or a skinned pose, by node. */
   private morphs = new Map<number, Morph[]>();
+  /** Skinning transforms of posed nodes (animation preview). */
+  private skinPoses = new Map<number, Float32Array>();
 
   private materials = new Map<string, THREE.Material>();
   private textures = new Map<number, Promise<THREE.Texture | null>>();
@@ -153,6 +155,7 @@ export class SceneRenderer {
     this.clearSkeletons();
     this.loaded = scene;
     this.playback = null;
+    this.skinPoses.clear();
     this.textureInfo = null;
     this.textureFailureReported = false;
     if (!scene) return;
@@ -222,7 +225,7 @@ export class SceneRenderer {
     const { mesh, nodes } = entry;
     if (!this.loaded) return;
     const m = new THREE.Matrix4();
-    nodes.forEach((node, i) => mesh.setMatrixAt(i, this.instanceMatrix(node, m)));
+    nodes.forEach((node, i) => mesh.setMatrixAt(i, this.instanceMatrix(node, m, entry)));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   }
@@ -232,10 +235,21 @@ export class SceneRenderer {
     return !!(this.hiddenNodes[node] || this.playback?.notDrawn[node]);
   }
 
-  /** Where a node's models go: hidden ones, and ones drawn by their own morph mesh, shrink to nothing. */
-  private instanceMatrix(node: number, out: THREE.Matrix4): THREE.Matrix4 {
-    if (this.nodeHidden(node) || this.morphs.has(node)) return out.makeScale(0, 0, 0);
+  /** Where a node's part goes: hidden ones, and ones drawn by their own mesh instead, shrink to nothing. */
+  private instanceMatrix(node: number, out: THREE.Matrix4, entry: PartMesh): THREE.Matrix4 {
+    if (this.nodeHidden(node) || this.morphs.get(node)?.some((m) => m.entry === entry)) return out.makeScale(0, 0, 0);
     return nodeMatrix(this.playback?.world ?? this.loaded!.transforms, node, out);
+  }
+
+  /** Re-place one node's instances after its own meshes or visibility changed. */
+  private placeNode(node: number, touched: Set<PartMesh>): void {
+    const m = new THREE.Matrix4();
+    for (const entry of this.instancesByNode.get(node) ?? []) {
+      const slot = entry.slots.get(node);
+      if (slot === undefined) continue;
+      entry.mesh.setMatrixAt(slot, this.instanceMatrix(node, m, entry));
+      touched.add(entry);
+    }
   }
 
   // ---------------------------------------------------------------- playback
@@ -248,20 +262,16 @@ export class SceneRenderer {
     this.playback = view;
     if (!changed || !view) {
       for (const node of [...this.morphs.keys()]) this.dropMorph(node);
-      if (view) view.vertAnimKeys.forEach((key, node) => !Number.isNaN(key) && this.updateMorph(node));
+      const deformed = new Set(this.skinPoses.keys());
+      if (view) view.vertAnimKeys.forEach((key, node) => !Number.isNaN(key) && deformed.add(node));
+      for (const node of deformed) this.updateMorph(node);
       for (const part of this.parts) this.placeInstances(part);
-      for (const node of this.morphs.keys()) this.placeMorph(node);
+      this.placeMorphs();
     } else {
-      const m = new THREE.Matrix4();
       const touched = new Set<PartMesh>();
       for (const node of changed) {
         this.updateMorph(node);
-        for (const entry of this.instancesByNode.get(node) ?? []) {
-          const slot = entry.slots.get(node);
-          if (slot === undefined) continue;
-          entry.mesh.setMatrixAt(slot, this.instanceMatrix(node, m));
-          touched.add(entry);
-        }
+        this.placeNode(node, touched);
         this.placeMorph(node);
       }
       for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
@@ -270,41 +280,62 @@ export class SceneRenderer {
   }
 
   /**
-   * A node showing a vertex-animation frame can't share its instanced models, so its animated parts
-   * get meshes of their own with the frame blended in.
+   * Pose a node's skinned parts with bone skinning transforms (12 per bone, as Skeleton.global),
+   * or give it back its bind pose with null.
+   */
+  setSkinPose(node: number, skins: Float32Array | null): void {
+    if (skins) this.skinPoses.set(node, skins);
+    else this.skinPoses.delete(node);
+    this.updateMorph(node);
+    const touched = new Set<PartMesh>();
+    this.placeNode(node, touched);
+    for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
+    this.placeMorph(node);
+    this.needsRender = true;
+  }
+
+  /**
+   * A node showing a vertex-animation frame or a skinned pose can't share its instanced models, so
+   * those parts get meshes of their own with the deformed vertices; its other parts stay instanced.
    */
   private updateMorph(node: number): void {
     const key = this.playback?.vertAnimKeys[node] ?? NaN;
-    if (Number.isNaN(key)) {
-      this.dropMorph(node);
-      return;
-    }
+    const skins = this.skinPoses.get(node) ?? null;
+    const skinned = (part: MeshPartData) => !!skins && part.palette.length > 0;
+    const animated = (part: MeshPartData) => !Number.isNaN(key) && part.frames > 1 && !!part.framePositions;
+    const wanted = (this.instancesByNode.get(node) ?? []).filter(({ part }) => skinned(part) || animated(part));
     let list = this.morphs.get(node);
+    if (list && (list.length !== wanted.length || list.some((m, i) => m.entry !== wanted[i]))) {
+      this.dropMorph(node);
+      list = undefined;
+    }
+    if (!wanted.length) return;
     if (!list) {
-      list = [];
-      for (const entry of this.instancesByNode.get(node) ?? []) {
+      list = wanted.map((entry) => {
         const { part } = entry;
-        if (part.frames < 2 || !part.framePositions) continue;
         const positions = part.positions.slice();
-        const normals = part.frameNormals ? (part.normals?.slice() ?? null) : null;
-        const mesh = new THREE.Mesh(partGeometry({ ...part, positions, normals: normals ?? part.normals }), entry.mesh.material);
+        const normals = part.normals?.slice() ?? null;
+        const mesh = new THREE.Mesh(partGeometry({ ...part, positions, normals }), entry.mesh.material);
         mesh.matrixAutoUpdate = false;
-        // The frames can move vertices outside frame 0's bounds.
+        // Deformed vertices can leave the bind pose's bounds.
         mesh.frustumCulled = false;
         this.models.add(mesh);
-        list.push({ entry, mesh, positions, normals });
-      }
-      if (!list.length) return;
+        return { entry, mesh, positions, normals: part.normals ? normals : null };
+      });
       this.morphs.set(node, list);
     }
     for (const morph of list) {
       const { part } = morph.entry;
-      blendFrames(part.framePositions!, morph.positions.length, part.frames, key, morph.positions);
-      morph.mesh.geometry.getAttribute('position').needsUpdate = true;
-      if (morph.normals && part.frameNormals) {
-        blendFrames(part.frameNormals, morph.normals.length, part.frames, key, morph.normals);
-        morph.mesh.geometry.getAttribute('normal').needsUpdate = true;
+      const geometry = morph.mesh.geometry;
+      if (skins && part.palette.length) {
+        skinVertices(part.positions, part.weights, part.slots, part.palette, skins, morph.positions, false);
+        if (morph.normals && part.normals) skinVertices(part.normals, part.weights, part.slots, part.palette, skins, morph.normals, true);
+      } else {
+        blendFrames(part.framePositions!, morph.positions.length, part.frames, key, morph.positions);
+        if (morph.normals && part.frameNormals) blendFrames(part.frameNormals, morph.normals.length, part.frames, key, morph.normals);
       }
+      geometry.getAttribute('position').needsUpdate = true;
+      if (morph.normals) geometry.getAttribute('normal').needsUpdate = true;
     }
   }
 

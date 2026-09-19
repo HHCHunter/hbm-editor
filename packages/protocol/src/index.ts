@@ -120,6 +120,8 @@ export interface BoneDTO {
   bodyPart: number;
   /** Model-space bind transform: row-major 3x3 acting on column vectors, then the translation. */
   global: number[];
+  /** The same relative to the parent bone (empty when the model doesn't store it). */
+  local: number[];
 }
 
 export interface SkeletonDTO {
