@@ -29,6 +29,11 @@ export interface PropertyRecord {
   /** Null when the load function isn't one of the known level-file types. */
   type: PropertyType | null;
   enumInfo: EnumInfo | null;
+  /**
+   * For member records: where the value lives, as the record's +0x10 offset (relative to the
+   * ZSerializableBase subobject). Null for accessor records, which go through get/set functions.
+   */
+  memberOffset: number | null;
 }
 
 export interface PropertyLevel {
@@ -101,7 +106,8 @@ function readRecord(image: PeImage, va: number): PropertyRecord | null {
   } else if (type?.shape.kind === 'bitfield') {
     enumInfo = bitfieldInfo(image, load);
   }
-  return { va, filter, loadRva, type, enumInfo };
+  const memberOffset = type?.record === 'member' ? image.u32AtVa(va + 0x10) : null;
+  return { va, filter, loadRva, type, enumInfo, memberOffset };
 }
 
 /** Every level of a property chain, base class first. */

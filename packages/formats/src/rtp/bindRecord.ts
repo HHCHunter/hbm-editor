@@ -19,6 +19,8 @@ export interface BoundProperty {
   filter: number;
   value: BoundValue;
   enumInfo: EnumInfo | null;
+  /** Where a member property lives (the record's +0x10 offset); null for accessor properties. */
+  memberOffset: number | null;
   /** Byte offset of the first token in the PRP stream. */
   offset: number;
 }
@@ -115,7 +117,16 @@ export function bindRecord(tokens: readonly PrpToken[], schema: ClassSchema, str
             }
           }
         }
-        properties.push({ owner: level.owner, index, type: type.type, filter: record.filter, value, enumInfo: record.enumInfo, offset });
+        properties.push({
+          owner: level.owner,
+          index,
+          type: type.type,
+          filter: record.filter,
+          value,
+          enumInfo: record.enumInfo,
+          memberOffset: record.memberOffset,
+          offset,
+        });
       } catch (err) {
         if (!(err instanceof Mismatch)) throw err;
         at = start;

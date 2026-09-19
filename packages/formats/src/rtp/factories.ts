@@ -20,6 +20,12 @@ export interface ControllerClass {
   vtable: number;
   /** False when no stamped class name agreed and the most derived one was taken instead. */
   nameAgrees: boolean;
+  /** From the class's ZROUTCLASSINFO; null when its initializer wasn't found. */
+  instanceSize: number | null;
+  /** The event cases a new routine wants (0x08 timer, 0x10 frame, 0x20 command, 0x1000 scheduled). */
+  routCases: number | null;
+  /** The event list it runs in (GetEventPriority), or null when not a constant. */
+  eventPriority: number | null;
 }
 
 const PRODUCER = [0x8b, 0x44, 0x24, 0x08, 0x56, 0x50, 0x8b, 0xf1, 0x8b, 0x4c, 0x24, 0x0c, 0x68];
@@ -115,7 +121,61 @@ export function findControllerClasses(image: PeImage, vtables: VtableIndex): Map
       className = [...stamped].sort((a, b) => (vtables.bases.get(b)?.length ?? 0) - (vtables.bases.get(a)?.length ?? 0))[0]!;
     }
     const vtable = className ? vtables.byName.get(className) : undefined;
-    if (className && vtable !== undefined) result.set(name, { name, className, vtable, nameAgrees });
+    if (className && vtable !== undefined) {
+      const info = readRoutClassInfo(bytes, base, view.getUint32(p - 14, true));
+      result.set(name, {
+        name,
+        className,
+        vtable,
+        nameAgrees,
+        instanceSize: info?.size ?? null,
+        routCases: info?.routCases ?? null,
+        eventPriority: eventPriority(image, vtable),
+      });
+    }
   }
   return result;
+}
+
+/**
+ * A routine's ZROUTCLASSINFO is built by a start-up initializer: eight pushed arguments, then
+ * `B9 <info> E8 <ctor>`. In call order they are the class name, the instance size, a word, the
+ * routine name, the geom class name, a priority word, m_lRoutCases, and a word. m_lRoutCases seeds
+ * each routine's wanted event cases (InitBaseConRout), e.g. 0x20 (commands only) for ZSpin.
+ */
+function readRoutClassInfo(bytes: Uint8Array, base: number, infoVa: number): { size: number; routCases: number } | null {
+  const needle = [0xb9, infoVa & 0xff, (infoVa >>> 8) & 0xff, (infoVa >>> 16) & 0xff, (infoVa >>> 24) & 0xff, 0xe8];
+  for (let i = 0; i + needle.length <= bytes.length; i++) {
+    if (bytes[i] !== 0xb9 || !matchesAt(bytes, i, needle)) continue;
+    // Decode forward from each nearby start until eight pushes end exactly at the B9.
+    for (let start = Math.max(0, i - 40); start < i; start++) {
+      const pushes: number[] = [];
+      let at = start;
+      while (at < i && pushes.length < 8) {
+        if (bytes[at] === 0x6a) {
+          pushes.push((bytes[at + 1]! << 24) >> 24);
+          at += 2;
+        } else if (bytes[at] === 0x68) {
+          pushes.push(new DataView(bytes.buffer, bytes.byteOffset + at + 1, 4).getUint32(0, true));
+          at += 5;
+        } else break;
+      }
+      if (at === i && pushes.length === 8) {
+        const args = pushes.reverse();
+        return { size: args[1]!, routCases: args[6]! >>> 0 };
+      }
+    }
+    void base;
+  }
+  return null;
+}
+
+/** `GetEventPriority` (vtable slot 13) is `xor eax,eax; ret` or `mov eax, imm32; ret`. */
+function eventPriority(image: PeImage, vtable: number): number | null {
+  const fn = image.u32AtVa(vtable + 13 * 4);
+  const body = fn === null ? null : image.bytesAtVa(fn, 6);
+  if (!body) return null;
+  if (body[0] === 0x33 && body[1] === 0xc0 && body[2] === 0xc3) return 0;
+  if (body[0] === 0xb8 && body[5] === 0xc3) return new DataView(body.buffer, body.byteOffset, 6).getInt32(1, true);
+  return null;
 }
