@@ -122,6 +122,25 @@ describe('CTimeOutDelete', () => {
   });
 });
 
+describe('ZSpin', () => {
+  it('turns on screen at its speed in degrees, keeping the matrix a rotation about the axis', () => {
+    // 6° per 1/60 s about Y is a full turn a second.
+    const sim = new Simulation(
+      seed([node(0, -1, 'Fan', 'ZSTDOBJ', [routine('Spin', 'ZSpin', { routCases: EVENT.COMMAND | EVENT.FRAME, fields: { 0x34: [0, 6, 0] } })])]),
+      { everythingInView: false },
+    );
+    const fan = sim.nodes[0]!;
+    sim.sendCommand(fan, 0x806, null, null);
+    for (let i = 0; i < 64; i++) sim.step(1 / 256);
+    // A quarter second: a quarter turn. Decoded, R = (J·A)ᵀ; row 0 of R is (cos θ, 0, sin θ).
+    const m = fan.mat;
+    const r = [m[6]!, m[3]!, m[0]!, m[7]!, m[4]!, m[1]!, m[8]!, m[5]!, m[2]!];
+    expect(Math.abs(r[4]! - 1)).toBeLessThan(1e-5);
+    expect(Math.abs(r[0]!)).toBeLessThan(1e-3);
+    for (let row = 0; row < 3; row++) expect(Math.hypot(m[row * 3]!, m[row * 3 + 1]!, m[row * 3 + 2]!)).toBeCloseTo(1, 5);
+  });
+});
+
 describe('placement', () => {
   it('composes world transforms from the stored matrices and hides subtrees the game does', () => {
     // The child is turned a quarter about Y (its +Z onto -X, stored rows reversed and transposed).

@@ -1,3 +1,4 @@
+import { vmmul } from '../rawMath';
 import { MSG, Routine } from '../routine';
 import { CONTROL } from '../world';
 
@@ -22,20 +23,106 @@ export function rotateRows(m: Float32Array, a: ArrayLike<number>): void {
   }
 }
 
+type V3 = [number, number, number];
+
+/** Scale to length `to` (0x00036A10); a zero vector is left alone. */
+function scaleTo(v: V3, to: number): void {
+  const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  if (len === 0) return;
+  const s = to / len;
+  for (let i = 0; i < 3; i++) v[i] = f32(v[i]! * s);
+}
+
+/** vnorm 0x000280A0: normalise in place and return the length (0, untouched, for a zero vector). */
+function vnorm(m: Float32Array, at: number): number {
+  const x = m[at]!, y = m[at + 1]!, z = m[at + 2]!;
+  if (x === 0 && y === 0 && z === 0) return 0;
+  const len = Math.sqrt(x * x + y * y + z * z);
+  m[at] = f32(x / len);
+  m[at + 1] = f32(y / len);
+  m[at + 2] = f32(z / len);
+  return len;
+}
+
+/** a × b (0x000286E0) into m at `out`. */
+function cross(m: Float32Array, out: number, a: V3, b: V3): void {
+  m[out] = f32(a[1] * b[2] - a[2] * b[1]);
+  m[out + 1] = f32(a[2] * b[0] - a[0] * b[2]);
+  m[out + 2] = f32(a[0] * b[1] - a[1] * b[0]);
+}
+
+const row = (m: Float32Array, at: number): V3 => [m[at]!, m[at + 1]!, m[at + 2]!];
+
 /**
- * ZSpin (stdrouts.cpp, matched: FrameUpdate 0x13B200, Command 0x13B2C0). Rotates the owner's local
- * matrix by m_vSpeed per 1/60 s. Fields: m_msgStart +0x30, m_msgStop +0x32 (set by Init 0x13B080,
- * not recovered, so a scene's spins never start here), m_vSpeed +0x34.
- * CorrectMatrix (vt[36]) isn't decoded; it is taken to leave the matrix as it is.
+ * 0x00037550 as CorrectMatrix calls it: rebuild an orthonormal basis from row 0, with row 1 as the
+ * up hint. A degenerate row 0 becomes (0, 0, 1); one almost along the hint becomes (0, 1, 0).
+ * Then row 2 = normalise(up × row 0) and row 1 = row 0 × row 2.
+ */
+function orthonormalize(m: Float32Array): void {
+  if (vnorm(m, 0) < f32(1.220703125e-4)) m.set([0, 0, 1], 0);
+  const up = row(m, 3);
+  const r0 = row(m, 0);
+  if (Math.abs(up[2] * r0[2] + up[1] * r0[1] + r0[0] * up[0]) > f32(0.9998779296875)) m.set([0, 1, 0], 0);
+  cross(m, 6, up, row(m, 0));
+  vnorm(m, 6);
+  cross(m, 3, row(m, 0), row(m, 6));
+}
+
+/**
+ * ZSpin (stdrouts.cpp): FrameUpdate 0x13B200 and Command 0x13B2C0 matched; Init 0x13B080 parked
+ * (behaviour exact); CorrectMatrix 0x13AE90 and its helpers decoded from the exe. Turns the owner's
+ * local matrix by m_vSpeed per 1/60 s while it is on screen, pulling the rows back onto their
+ * circles about the spin axis each frame. Field: m_vSpeed +0x34 (degrees, turned to radians in the
+ * local frame by Init).
  */
 export class Spin extends Routine {
   private spinDown = false;
   private spinUp = false;
   private started = false;
   private rampStart = 0;
-  private readonly speed = this.vec3(0x34);
-  private readonly msgStart = 0;
-  private readonly msgStop = 0;
+  private speed: V3 = [0, 0, 0];
+  private msgStart = 0;
+  private msgStop = 0;
+  private axis: V3 = [0, 0, 0];
+  private axisDot: V3 = [0, 0, 0];
+  private radius: V3 = [0, 0, 0];
+
+  override init(): void {
+    const degrees = this.vec3(0x34);
+    const k = f32(0.017453292);
+    const speed = [f32(degrees[0]! * k), f32(degrees[1]! * k), f32(degrees[2]! * k)];
+    // Into the local frame: R·v with the geom's own matrix (0x00035F50).
+    vmmul(speed, this.node.mat);
+    this.speed = speed as V3;
+    this.spinDown = this.spinUp = this.started = false;
+    this.msgStart = this.sim.messageId('MSG_StartAnimation');
+    this.msgStop = this.sim.messageId('MSG_StopAnimation');
+    this.axis = [...this.speed];
+    scaleTo(this.axis, 1);
+    const m = this.node.mat;
+    const [ax, ay, az] = this.axis;
+    const dot = (at: number) => f32(m[at]! * ax + m[at + 1]! * ay + m[at + 2]! * az);
+    this.axisDot = [dot(6), dot(3), dot(0)];
+    this.radius = this.axisDot.map((d) => (Math.abs(d) < 1 ? f32(Math.sqrt(1 - d * d)) : 0)) as V3;
+    this.node.cameraMessages = true;
+  }
+
+  /** CorrectMatrix 0x0013AE90: each row back onto its circle about the axis, then re-orthonormalised. */
+  private correctMatrix(m: Float32Array): void {
+    [6, 3, 0].forEach((at, i) => {
+      const c = this.axis.map((a) => f32(a * this.axisDot[i]!)) as V3;
+      const d = [f32(m[at]! - c[0]), f32(m[at + 1]! - c[1]), f32(m[at + 2]! - c[2])] as V3;
+      const len = Math.sqrt(d[2] * d[2] + d[1] * d[1] + d[0] * d[0]);
+      if (len > 0) {
+        // IOI divides by |d|, so this isn't an exact projection.
+        const p = f32((d[2] * this.axis[2] + d[1] * this.axis[1] + d[0] * this.axis[0]) / len);
+        for (let k = 0; k < 3; k++) d[k] = f32(d[k]! - f32(this.axis[k]! * p));
+      }
+      scaleTo(d, this.radius[i]!);
+      for (let k = 0; k < 3; k++) m[at + k] = f32(d[k]! + c[k]!);
+    });
+    orthonormalize(m);
+  }
 
   override frameUpdate(): void {
     const dt = f32(this.sim.clock.delta * 60);
@@ -48,9 +135,10 @@ export class Spin extends Routine {
     } else if (this.spinUp && elapsed > 0x400) {
       this.spinUp = false;
     }
-    const angles = [f32(this.speed[0]! * dt), f32(this.speed[1]! * dt), f32(this.speed[2]! * dt)];
+    const angles = [f32(this.speed[0] * dt), f32(this.speed[1] * dt), f32(this.speed[2] * dt)];
     const m = Float32Array.from(this.node.mat);
     rotateRows(m, angles);
+    this.correctMatrix(m);
     this.sim.setMat(this.node, m);
   }
 
@@ -63,14 +151,14 @@ export class Spin extends Routine {
       this.deactivateFrameUpdate();
       return 0;
     }
-    if (this.msgStart && msg === this.msgStart) {
+    if (msg === this.msgStart) {
       if (!this.spinUp && !this.started) {
         this.rampStart = this.sim.clock.ticks;
         this.spinUp = true;
         this.started = true;
       }
       if (this.node.control & CONTROL.RENDER_ENTRY) this.activateFrameUpdate(false);
-    } else if (this.msgStop && msg === this.msgStop) {
+    } else if (msg === this.msgStop) {
       this.spinDown = true;
       this.spinUp = false;
       this.started = false;

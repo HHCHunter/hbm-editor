@@ -44,9 +44,8 @@ for (const g of gms.geoms) {
   }
 }
 
-const firstFrame = trace.frames.find((f) => !f.skipped);
 // The engine only gives render entries to geoms in the rooms it draws, which the trace doesn't record.
-const sim = new Simulation(seed, { startTicks: firstFrame?.sceneTicks ?? 0, everythingInView: values['in-view'] ?? false });
+const sim = new Simulation(seed, { everythingInView: values['in-view'] ?? false });
 
 // ---------------------------------------------------------------- 1. state after loading
 

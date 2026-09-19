@@ -40,6 +40,15 @@ export interface TraceEvent {
   data: number;
 }
 
+/** A routine object's bytes after Init (type 17) or after a frame update (type 20); version 3. */
+export interface TraceRoutineDump {
+  frame: number;
+  routine: number;
+  vtable: number;
+  ownerRef: number;
+  bytes: Uint8Array;
+}
+
 export interface GoldenTrace {
   /** remap[gmsRefId - 1] = pool ref. */
   remap: number[];
@@ -47,15 +56,18 @@ export interface GoldenTrace {
   frames: TraceFrame[];
   /** Routine vtable VA by routine pointer, from event_state records. */
   routineVtables: Map<number, number>;
+  routineInits: TraceRoutineDump[];
+  routineFrames: TraceRoutineDump[];
 }
 
 export function readGoldenTrace(bytes: Uint8Array): GoldenTrace {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = String.fromCharCode(...bytes.subarray(0, 8));
   if (magic !== 'HBMTRACE') throw new Error('not a golden trace');
-  if (v.getUint32(8, true) !== 2) throw new Error(`trace version ${v.getUint32(8, true)} isn't supported`);
+  const version = v.getUint32(8, true);
+  if (version !== 2 && version !== 3) throw new Error(`trace version ${version} isn't supported`);
 
-  const trace: GoldenTrace = { remap: [], snapshot: new Map(), frames: [], routineVtables: new Map() };
+  const trace: GoldenTrace = { remap: [], snapshot: new Map(), frames: [], routineVtables: new Map(), routineInits: [], routineFrames: [] };
   let frame: TraceFrame | null = null;
   let at = v.getUint32(12, true);
   while (at + 8 <= bytes.length) {
@@ -116,6 +128,21 @@ export function readGoldenTrace(bytes: Uint8Array): GoldenTrace {
       case 16:
         trace.routineVtables.set(v.getUint32(p + 4, true), v.getUint32(p + 8, true));
         break;
+      case 17:
+      case 20: {
+        // routine_init carries the Init VA before the length.
+        const n = type === 17 ? p + 20 : p + 16;
+        const length = v.getUint32(n, true);
+        const dump = {
+          frame: v.getUint32(p, true),
+          routine: v.getUint32(p + 4, true),
+          vtable: v.getUint32(p + 8, true),
+          ownerRef: v.getUint32(p + 12, true),
+          bytes: bytes.subarray(n + 4, n + 4 + length),
+        };
+        (type === 17 ? trace.routineInits : trace.routineFrames).push(dump);
+        break;
+      }
     }
     at = p + len;
   }

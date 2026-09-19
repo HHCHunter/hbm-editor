@@ -85,8 +85,8 @@ export class LightFlicker extends Routine {
   /**
    * 0x001DB8E0 (decoded from the exe), from the switch: switching on restarts the flicker (its
    * timed run from zero) unless the off time is zero; switching off stops it. The engine skips the
-   * restart for timed flickers while its state `sys+0x44` is 2 or less; golden traces show timed
-   * flickers restarted at load (running about a second from the first frame), so it isn't by then.
+   * restart for timed flickers while `sys+0x44`, a count of rendered scenes that starts at 1 and is
+   * never reset, is 2 or less: only before the game's first frames, never when a level loads.
    */
   setSwitchState(on: boolean): void {
     if (!on || this.f32(0x70) === 0) {
