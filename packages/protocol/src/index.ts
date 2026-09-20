@@ -131,6 +131,17 @@ export interface SkeletonDTO {
   idToIndex: number[] | null;
   /** Per bone, the angel pose: a quaternion (x, y, z, w) then its parent-relative position. */
   angelPose: number[] | null;
+  /** The facial-pose tables, or null when the model has none. */
+  poses: PoseTableDTO | null;
+}
+
+/** The PRM's facial poses: what a pose stream's weights do to the FA_* bones. */
+export interface PoseTableDTO {
+  count: number;
+  /** Pose index → its keys: `axis[3]`, `angle`, `trans[3]`, then the bone index, 8 numbers each. */
+  keys: number[][];
+  /** Pose id → weight slot, −1 where absent. */
+  idToPos: number[];
 }
 
 export interface ScenePropertyDTO {

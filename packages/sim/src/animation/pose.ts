@@ -1,4 +1,5 @@
-import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector } from '@hbm/formats';
+import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector, type PoseTable } from '@hbm/formats';
+import { depackPose, poseRotationAndTranslation, type PoseClip } from './facialPose';
 import { depackState, resetHumanState, type StateClip } from './humanState';
 import { stateFit, type HumanState, type StateFitRig } from './stateFit';
 
@@ -92,6 +93,13 @@ export class Pose {
    * last clip left them, or at ZHumanState::Reset's standing pose.
    */
   readonly state: HumanState = resetHumanState();
+  /** m_Poses (Model +0x1C): the PRM's facial-pose tables, or null for a model without them. */
+  readonly poses: PoseTable | null;
+  /**
+   * m_PoseWeights (Model +0x28C): one weight per pose, zeroed at init. Like the human state it
+   * persists across frames -- the engine decays it and clip streams refresh it.
+   */
+  readonly poseWeights: Float32Array;
   /** The rig the human state needs: the angel pose and the arm and hip scales. */
   readonly rig: StateFitRig | null;
 
@@ -100,8 +108,16 @@ export class Pose {
    * the PRM). Without them a rig can't play human-state clips, and its bone ids fall back to
    * matching the .ANM's bone names, which agree with the ids the streams use.
    */
-  constructor(bones: readonly RigBone[], animBoneNames: readonly string[], idToIndex?: Uint8Array | null, angelPose?: Float32Array | null) {
+  constructor(
+    bones: readonly RigBone[],
+    animBoneNames: readonly string[],
+    idToIndex?: Uint8Array | null,
+    angelPose?: Float32Array | null,
+    poses?: PoseTable | null,
+  ) {
     this.bones = bones;
+    this.poses = poses ?? null;
+    this.poseWeights = new Float32Array(poses?.count ?? 0);
     const n = bones.length;
     this.bind = new Float32Array(n * RECORD);
     this.records = new Float32Array(n * RECORD);
@@ -171,6 +187,18 @@ export class Pose {
   applyState(anm: Uint8Array, clip: StateClip, t: number, state: HumanState = this.state): boolean {
     if (!this.rig || !depackState(anm, clip, t, state, this.bones.length)) return false;
     return stateFit(this.rig, this.records, state) !== null;
+  }
+
+  /**
+   * Header::DePackPose then Model::PoseRotationAndTranslation: decode the clip's facial-pose
+   * weights at `t` (in frames) and apply them to the bones. The driver runs this after the clip
+   * streams and before ModelSpaceBones. Returns false when the clip carries no pose stream or the
+   * model has no pose tables.
+   */
+  applyPose(anm: Uint8Array, clip: PoseClip, t: number): boolean {
+    if (!this.poses || !depackPose(anm, clip, t, this.poses, this.poseWeights)) return false;
+    poseRotationAndTranslation(this.poses, this.poseWeights, this.records, this.bones.length);
+    return true;
   }
 
   /** Model::ModelSpaceBones 0x0018BBC0: bone 0 at the origin, the pelvis as is, the rest down the tree. */

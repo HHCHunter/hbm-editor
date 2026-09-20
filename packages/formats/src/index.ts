@@ -98,7 +98,7 @@ export {
 } from './tex/tex';
 export { decodeTexLevel, firstLevelWithData, type DecodedImage } from './tex/decode';
 
-export { composeTransforms, readSkeleton, type Bone, type Skeleton } from './prm/skeleton';
+export { composeTransforms, readSkeleton, type Bone, type PoseKey, type PoseTable, type Skeleton } from './prm/skeleton';
 export {
   ANM_CHUNK,
   CLIP_BONE_LIST,

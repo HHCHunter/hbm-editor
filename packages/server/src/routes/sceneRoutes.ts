@@ -181,6 +181,13 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
         })),
         idToIndex: skeleton.idToIndex ? Array.from(skeleton.idToIndex) : null,
         angelPose: skeleton.angelPose ? Array.from(skeleton.angelPose) : null,
+        poses: skeleton.poses
+          ? {
+              count: skeleton.poses.count,
+              keys: skeleton.poses.keys.map((pose) => pose.flatMap((k) => [...k.axis, k.angle, ...k.trans, k.bone])),
+              idToPos: Array.from(skeleton.poses.idToPos),
+            }
+          : null,
       };
     });
   });

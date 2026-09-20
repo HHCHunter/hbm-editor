@@ -1,5 +1,5 @@
 import type { AnimationClipDTO } from '@hbm/protocol';
-import { Pose, STATE_GROUPS } from '@hbm/sim';
+import { Pose, STATE_GROUPS, blendOutPoseWeights } from '@hbm/sim';
 import { getClipStream, getSkeleton } from '../api/endpoints';
 import { useEditor } from '../state/store';
 
@@ -17,9 +17,10 @@ interface Preview {
   sceneId: string;
   node: number;
   clip: AnimationClipDTO;
-  /** The clip's bone-rotation and human-state streams, each starting at byte 0. */
+  /** The clip's bone-rotation, human-state and facial-pose streams, each starting at byte 0. */
   quats: Uint8Array | null;
   state: Uint8Array | null;
+  poses: Uint8Array | null;
   pose: Pose;
   skins: Float32Array;
   frame: number;
@@ -72,11 +73,16 @@ export function previewProblem(clip: AnimationClipDTO | null, node: number | nul
   return null;
 }
 
-/** The driver's order: the human state fits the body, then the clip's own rotations overwrite bones. */
-function poseAt(p: Preview): void {
+/**
+ * The driver's order: the human state fits the body, the clip's own rotations overwrite bones, then
+ * the facial poses edit the FA_* bones on top.
+ */
+function poseAt(p: Preview, seconds: number): void {
   p.pose.reset();
+  blendOutPoseWeights(p.pose.poseWeights, seconds);
   if (p.state) p.pose.applyState(p.state, { ...p.clip, stateData: 0 }, p.frame);
   if (p.quats) p.pose.applyQuats(p.quats, { ...p.clip, quatData: 0 }, p.frame);
+  if (p.poses) p.pose.applyPose(p.poses, { ...p.clip, poseData: 0 }, p.frame);
   p.pose.modelSpace();
   for (let i = 0; i < p.pose.bones.length; i++) p.pose.skin(i, p.skins, i * 12);
   emit(p.node, p.skins);
@@ -91,7 +97,7 @@ const tick = (now: number) => {
   // Looping, as play mode 1 does; the last frame is reached with blend 1 and then wraps.
   const end = Math.max(1, p.clip.frames - 1);
   p.frame = (p.frame + seconds * FRAMES_PER_SECOND) % end;
-  poseAt(p);
+  poseAt(p, seconds);
 };
 
 export async function startClipPreview(clip: AnimationClipDTO, node: number, animBoneNames: readonly string[]): Promise<void> {
@@ -104,10 +110,11 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
   stopClipPreview();
   const root = scene.graph.nodes[node]!.meshRoot;
   try {
-    const [skeleton, quats, state] = await Promise.all([
+    const [skeleton, quats, state, poses] = await Promise.all([
       getSkeleton(scene.id, root),
       clip.mask & 0x2 ? getClipStream(scene.id, clip.index, 'quats') : null,
       clip.mask & 0x4 ? getClipStream(scene.id, clip.index, 'state') : null,
+      clip.mask & 0x20 ? getClipStream(scene.id, clip.index, 'pose') : null,
     ]);
     if (useEditor.getState().scene?.id !== scene.id) return;
     const pose = new Pose(
@@ -115,8 +122,22 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
       animBoneNames,
       skeleton.idToIndex ? Uint8Array.from(skeleton.idToIndex) : null,
       skeleton.angelPose ? Float32Array.from(skeleton.angelPose) : null,
+      skeleton.poses
+        ? {
+            count: skeleton.poses.count,
+            keys: skeleton.poses.keys.map((flat) =>
+              Array.from({ length: flat.length / 8 }, (_, k) => ({
+                axis: flat.slice(k * 8, k * 8 + 3) as [number, number, number],
+                angle: flat[k * 8 + 3]!,
+                trans: flat.slice(k * 8 + 4, k * 8 + 7) as [number, number, number],
+                bone: flat[k * 8 + 7]!,
+              })),
+            ),
+            idToPos: Int16Array.from(skeleton.poses.idToPos),
+          }
+        : null,
     );
-    preview = { sceneId: scene.id, node, clip, quats, state, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
+    preview = { sceneId: scene.id, node, clip, quats, state, poses, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
     setState({ node, clip: clip.index });
     const groups = STATE_GROUPS.filter((g) => clip.states & g.bit);
     const partial = groups.length && groups.length < STATE_GROUPS.length;

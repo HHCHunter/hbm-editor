@@ -59,7 +59,7 @@ export const getSkeleton = (scene: string, root: number) => getJson<SkeletonDTO>
 
 export const getSceneAnimations = (scene: string) => getJson<SceneAnimationsDTO>(sceneUrl('animations', scene));
 /** One of a clip's streams, starting at byte 0. */
-export const getClipStream = (scene: string, clip: number, track: 'quats' | 'state') =>
+export const getClipStream = (scene: string, clip: number, track: 'quats' | 'state' | 'pose') =>
   getBytes(sceneUrl('animation/stream', scene, { clip, track }));
 
 export const getSceneScripts = (scene: string) => getJson<SceneScriptsDTO>(sceneUrl('scripts', scene));
