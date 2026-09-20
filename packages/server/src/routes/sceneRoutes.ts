@@ -179,6 +179,8 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
           global,
           local,
         })),
+        idToIndex: skeleton.idToIndex ? Array.from(skeleton.idToIndex) : null,
+        angelPose: skeleton.angelPose ? Array.from(skeleton.angelPose) : null,
       };
     });
   });

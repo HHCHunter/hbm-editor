@@ -58,8 +58,9 @@ export const getMaterial = (scene: string, slot: number, signal?: AbortSignal) =
 export const getSkeleton = (scene: string, root: number) => getJson<SkeletonDTO>(sceneUrl('skeleton', scene, { root }));
 
 export const getSceneAnimations = (scene: string) => getJson<SceneAnimationsDTO>(sceneUrl('animations', scene));
-/** A clip's quaternion stream, starting at byte 0. */
-export const getClipQuats = (scene: string, clip: number) => getBytes(sceneUrl('animation/quats', scene, { clip }));
+/** One of a clip's streams, starting at byte 0. */
+export const getClipStream = (scene: string, clip: number, track: 'quats' | 'state') =>
+  getBytes(sceneUrl('animation/stream', scene, { clip, track }));
 
 export const getSceneScripts = (scene: string) => getJson<SceneScriptsDTO>(sceneUrl('scripts', scene));
 

@@ -1,4 +1,6 @@
 import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector } from '@hbm/formats';
+import { depackState, type StateClip } from './humanState';
+import { STATE_FLOATS, stateFit, type StateFitRig } from './stateFit';
 
 // A model's bones as the animation runtime keeps them (animation-runtime.md): one 12-float record
 // per bone, with the local rotation as a quaternion (x, y, z, w) at +0, the local position at +9
@@ -12,6 +14,10 @@ import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector } from '@h
 export const RECORD = 12;
 /** Bone ids are PS2 EBoneID bytes. */
 const MAX_BONE_ID = 256;
+
+/** Bone ids whose angel-pose lengths make up the arm and hip scales (Model::Init 0x00190AD0). */
+const ARM_SCALE_IDS = [14, 15, 16, 17, 20, 21, 22, 23];
+const HIP_SCALE_IDS = [7, 8, 11, 12];
 
 export interface RigBone {
   name: string;
@@ -78,23 +84,52 @@ export class Pose {
   /** Model-space transforms, 12 per bone. */
   readonly model: Float64Array;
 
+  /** EBoneID → bone index, as Model::Init takes it from the PRM (0xFF for a bone the rig lacks). */
+  readonly idToIndex: Uint8Array;
+  /** The rig the human state needs: the angel pose and the arm and hip scales. */
+  readonly rig: StateFitRig | null;
+
   /**
-   * `animBoneNames` is the scene .ANM's bone-name table, whose index is the bone id clip streams
-   * use. The model's own bone ids (the PRM's id→index table, SBoneDefinition +0x3E) are numbered
-   * differently, and the engine's remap between the two isn't traced yet; the names agree exactly,
-   * so ids are matched to bones by name (a hypothesis until the remap is recovered).
+   * `idToIndex` and `angelPose` are the model's own tables (Skeleton.idToIndex / angelPose, from
+   * the PRM). Without them a rig can't play human-state clips, and its bone ids fall back to
+   * matching the .ANM's bone names, which agree with the ids the streams use.
    */
-  constructor(bones: readonly RigBone[], animBoneNames: readonly string[]) {
+  constructor(bones: readonly RigBone[], animBoneNames: readonly string[], idToIndex?: Uint8Array | null, angelPose?: Float32Array | null) {
     this.bones = bones;
     const n = bones.length;
     this.bind = new Float32Array(n * RECORD);
     this.records = new Float32Array(n * RECORD);
     this.model = new Float64Array(n * RECORD);
-    const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
-    animBoneNames.forEach((name, id) => {
-      const i = byName.get(name.toLowerCase());
-      if (i !== undefined && id < MAX_BONE_ID) this.idToPos[id] = i * RECORD;
-    });
+    if (idToIndex) {
+      this.idToIndex = idToIndex.slice(0, MAX_BONE_ID);
+      idToIndex.forEach((index, id) => {
+        if (id < MAX_BONE_ID && index !== 0xff && index < n) this.idToPos[id] = index * RECORD;
+      });
+    } else {
+      this.idToIndex = new Uint8Array(MAX_BONE_ID).fill(0xff);
+      const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
+      animBoneNames.forEach((name, id) => {
+        const i = byName.get(name.toLowerCase());
+        if (i !== undefined && id < MAX_BONE_ID) {
+          this.idToPos[id] = i * RECORD;
+          this.idToIndex[id] = i;
+        }
+      });
+    }
+    const length = (id: number) => {
+      const i = this.idToIndex[id]!;
+      if (!angelPose || i === 0xff) return 0;
+      return Math.hypot(angelPose[i * 7 + 4]!, angelPose[i * 7 + 5]!, angelPose[i * 7 + 6]!);
+    };
+    this.rig = angelPose
+      ? {
+          boneCount: n,
+          idToIndex: this.idToIndex,
+          angelPose,
+          armScale: Math.fround(0.5 * ARM_SCALE_IDS.reduce((s, id) => s + length(id), 0)),
+          hipScale: Math.fround(0.5 * HIP_SCALE_IDS.reduce((s, id) => s + length(id), 0)),
+        }
+      : null;
     bones.forEach((bone, i) => {
       // The pelvis (index 1) is kept in model space, so its bind record is its global transform.
       const t = i === 1 ? bone.global : bone.local.length ? bone.local : bone.global;
@@ -121,6 +156,15 @@ export class Pose {
     if (t < 0 || t > clip.frames - 1) return false;
     depackVector(anm, clip.quatData, clip.frames, t, this.idToPos, this.records);
     return true;
+  }
+
+  /**
+   * Header::DePackState then Model::StateFit: decode the clip's human state at `t` (in frames) and
+   * fit it onto the bones. Returns false when the clip has no human state or the rig can't take it.
+   */
+  applyState(anm: Uint8Array, clip: StateClip, t: number, state = new Float32Array(STATE_FLOATS)): boolean {
+    if (!this.rig || !depackState(anm, clip, t, state, this.bones.length)) return false;
+    return stateFit(this.rig, this.records, state) !== null;
   }
 
   /** Model::ModelSpaceBones 0x0018BBC0: bone 0 at the origin, the pelvis as is, the rest down the tree. */

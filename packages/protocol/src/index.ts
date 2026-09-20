@@ -127,6 +127,10 @@ export interface BoneDTO {
 export interface SkeletonDTO {
   root: number;
   bones: BoneDTO[];
+  /** EBoneID → bone index (0xFF absent), the numbering clips and the human state use. */
+  idToIndex: number[] | null;
+  /** Per bone, the angel pose: a quaternion (x, y, z, w) then its parent-relative position. */
+  angelPose: number[] | null;
 }
 
 export interface ScenePropertyDTO {

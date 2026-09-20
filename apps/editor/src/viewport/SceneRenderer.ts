@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SurfaceDTO, TextureDTO } from '@hbm/protocol';
+import type { SkeletonDTO, SurfaceDTO, TextureDTO } from '@hbm/protocol';
 import { drawsVariant, partHiddenReason } from '@hbm/scene';
 import { listTextures } from '../api/endpoints';
 import type { PlaybackView } from '../playback/playback';
@@ -44,6 +44,16 @@ interface Morph {
   normals: Float32Array | null;
 }
 
+/** One character's drawn bones: the lines, and the bone each of their endpoints sits on. */
+interface SkeletonLines {
+  lines: THREE.LineSegments;
+  skeleton: SkeletonDTO;
+  /** Bone index per line endpoint, two per line. */
+  ends: number[];
+  /** The endpoints' model-space positions, the geometry's own buffer. */
+  positions: Float32Array;
+}
+
 type ViewKey =Pick<EditorState['view'], 'W' | 'Li' | 'Tx'>;
 
 function nodeMatrix(transforms: Float32Array, index: number, out: THREE.Matrix4): THREE.Matrix4 {
@@ -64,6 +74,8 @@ export class SceneRenderer {
   private readonly models = new THREE.Group();
   private readonly overlays = new THREE.Group();
   private readonly skeletons = new THREE.Group();
+  /** The bones drawn for each posed node. */
+  private skeletonLines = new Map<number, SkeletonLines>();
   private skeletonGeneration = 0;
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1.6);
   private readonly resizeObserver: ResizeObserver;
@@ -267,12 +279,14 @@ export class SceneRenderer {
       for (const node of deformed) this.updateMorph(node);
       for (const part of this.parts) this.placeInstances(part);
       this.placeMorphs();
+      for (const node of this.skeletonLines.keys()) this.poseSkeleton(node);
     } else {
       const touched = new Set<PartMesh>();
       for (const node of changed) {
         this.updateMorph(node);
         this.placeNode(node, touched);
         this.placeMorph(node);
+        this.poseSkeleton(node);
       }
       for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
     }
@@ -291,6 +305,7 @@ export class SceneRenderer {
     this.placeNode(node, touched);
     for (const entry of touched) entry.mesh.instanceMatrix.needsUpdate = true;
     this.placeMorph(node);
+    this.poseSkeleton(node);
     this.needsRender = true;
   }
 
@@ -616,6 +631,7 @@ export class SceneRenderer {
   }
 
   private clearSkeletons(): void {
+    this.skeletonLines.clear();
     for (const child of [...this.skeletons.children]) {
       this.skeletons.remove(child);
       if (child instanceof THREE.LineSegments) {
@@ -625,7 +641,7 @@ export class SceneRenderer {
     }
   }
 
-  /** Bind-pose bones for the selected characters, or for every character with the Bn flag. */
+  /** Bones for the selected characters, or for every character with the Bn flag. */
   private buildSkeletons(): void {
     const generation = ++this.skeletonGeneration;
     this.clearSkeletons();
@@ -647,24 +663,53 @@ export class SceneRenderer {
       const root = scene.graph.nodes[index]!.meshRoot;
       void skeletonFor(scene.id, root).then((skeleton) => {
         if (!skeleton || generation !== this.skeletonGeneration || this.loaded !== scene) return;
-        const points: number[] = [];
-        for (const bone of skeleton.bones) {
+        const ends: number[] = [];
+        skeleton.bones.forEach((bone, i) => {
           const parent = skeleton.bones[bone.parent];
           // The root bone (GROUND) is the placement origin, not a joint: its links to PELVIS and to
           // camera_bone (in front of the head) would draw as lines through and beside the body.
-          if (!parent || parent.parent < 0) continue;
-          points.push(parent.global[9]!, parent.global[10]!, parent.global[11]!, bone.global[9]!, bone.global[10]!, bone.global[11]!);
-        }
+          if (!parent || parent.parent < 0) return;
+          ends.push(bone.parent, i);
+        });
+        const positions = new Float32Array(ends.length * 3);
         const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x40e0ff, depthTest: false }));
         lines.renderOrder = 2;
         lines.matrixAutoUpdate = false;
-        nodeMatrix(scene.transforms, index, lines.matrix);
+        // A posed skeleton leaves its bind pose's bounds.
+        lines.frustumCulled = false;
+        this.skeletonLines.set(index, { lines, skeleton, ends, positions });
+        this.poseSkeleton(index);
         this.skeletons.add(lines);
         this.needsRender = true;
       });
     }
+  }
+
+  /**
+   * Put a node's drawn bones where they are now: bent by the pose it's playing, or in the bind pose
+   * without one, and placed by the transform the node has while playing.
+   */
+  private poseSkeleton(node: number): void {
+    const entry = this.skeletonLines.get(node);
+    if (!entry || !this.loaded) return;
+    const { lines, skeleton, ends, positions } = entry;
+    const skins = this.skinPoses.get(node) ?? null;
+    ends.forEach((bone, i) => {
+      const g = skeleton.bones[bone]!.global;
+      const s = bone * 12;
+      // A bone's skinning transform undoes its bind pose, so its bind position lands on the posed one.
+      const posed = skins && s + 12 <= skins.length;
+      positions[i * 3] = posed ? skins[s]! * g[9]! + skins[s + 1]! * g[10]! + skins[s + 2]! * g[11]! + skins[s + 9]! : g[9]!;
+      positions[i * 3 + 1] = posed ? skins[s + 3]! * g[9]! + skins[s + 4]! * g[10]! + skins[s + 5]! * g[11]! + skins[s + 10]! : g[10]!;
+      positions[i * 3 + 2] = posed ? skins[s + 6]! * g[9]! + skins[s + 7]! * g[10]! + skins[s + 8]! * g[11]! + skins[s + 11]! : g[11]!;
+    });
+    lines.geometry.getAttribute('position').needsUpdate = true;
+    lines.visible = !this.nodeHidden(node);
+    nodeMatrix(this.playback?.world ?? this.loaded.transforms, node, lines.matrix);
+    lines.matrixWorldNeedsUpdate = true;
+    this.needsRender = true;
   }
 
   // ---------------------------------------------------------------- camera, fog, size

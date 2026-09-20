@@ -48,20 +48,22 @@ export function registerAnimationRoutes(app: FastifyInstance, game: GameService)
   });
 
   /**
-   * A clip's quaternion stream, from its start to the next stream in the file, for decoding in the
-   * browser (the whole .ANM is about 4 MB).
+   * One of a clip's streams ("quats" or "state"), from its start to the next stream in the file,
+   * for decoding in the browser (the whole .ANM is about 4 MB).
    */
-  app.get<{ Querystring: Query }>('/api/scene/animation/quats', async (req, reply) => {
+  app.get<{ Querystring: Query }>('/api/scene/animation/stream', async (req, reply) => {
     const id = requireString(req.query, 'scene');
     const index = requireInt(req.query, 'clip');
+    const track = req.query.track === 'state' ? 'state' : 'quats';
     const bytes = await game.withScene(id, async (scene) => {
       const anm = await scene.archive.anm();
       const clip = anm?.clips[index];
       if (!anm || !clip) throw new HttpError(404, `${id} has no clip ${index}`);
-      if (clip.quatData === null) throw new HttpError(404, `clip ${index} has no bone rotations`);
+      const start = track === 'state' ? clip.stateData : clip.quatData;
+      if (start === null) throw new HttpError(404, `clip ${index} has no ${track === 'state' ? 'human state' : 'bone rotations'}`);
       const starts = anm.clips.flatMap((c) => [c.stateData, c.quatData, c.groundData, c.poseData]).filter((s): s is number => s !== null);
-      const end = Math.min(anm.dataEnd, ...starts.filter((s) => s > clip.quatData!));
-      return (await scene.archive.memberBytes('anm')).slice(clip.quatData, end);
+      const end = Math.min(anm.dataEnd, ...starts.filter((s) => s > start));
+      return (await scene.archive.memberBytes('anm')).slice(start, end);
     });
     return reply.type('application/octet-stream').send(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   });

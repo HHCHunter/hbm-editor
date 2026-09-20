@@ -1,6 +1,6 @@
 import type { AnimationClipDTO } from '@hbm/protocol';
 import { Pose } from '@hbm/sim';
-import { getClipQuats, getSkeleton } from '../api/endpoints';
+import { getClipStream, getSkeleton } from '../api/endpoints';
 import { useEditor } from '../state/store';
 
 // Play one clip on one object in the viewport: the animation runtime's pose pipeline (clip streams
@@ -16,7 +16,9 @@ interface Preview {
   sceneId: string;
   node: number;
   clip: AnimationClipDTO;
-  stream: Uint8Array;
+  /** The clip's bone-rotation and human-state streams, each starting at byte 0. */
+  quats: Uint8Array | null;
+  state: Uint8Array | null;
   pose: Pose;
   skins: Float32Array;
   frame: number;
@@ -65,13 +67,15 @@ export function previewProblem(clip: AnimationClipDTO | null, node: number | nul
   if (node === null) return 'Select one object in the viewport';
   const root = scene.graph.nodes[node]?.meshRoot ?? 0;
   if (!root || !(scene.roots[root]?.bones ?? 0)) return 'The selected object has no skeleton';
-  if (!(clip.mask & 0x2)) return 'Only bone-rotation clips play for now; this one is human state only';
+  if (!(clip.mask & 0x26)) return "This clip carries no bones the editor can play";
   return null;
 }
 
+/** The driver's order: the human state fits the body, then the clip's own rotations overwrite bones. */
 function poseAt(p: Preview): void {
   p.pose.reset();
-  p.pose.applyQuats(p.stream, { ...p.clip, quatData: 0 }, p.frame);
+  if (p.state) p.pose.applyState(p.state, { ...p.clip, stateData: 0 }, p.frame);
+  if (p.quats) p.pose.applyQuats(p.quats, { ...p.clip, quatData: 0 }, p.frame);
   p.pose.modelSpace();
   for (let i = 0; i < p.pose.bones.length; i++) p.pose.skin(i, p.skins, i * 12);
   emit(p.node, p.skins);
@@ -99,13 +103,22 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
   stopClipPreview();
   const root = scene.graph.nodes[node]!.meshRoot;
   try {
-    const [skeleton, stream] = await Promise.all([getSkeleton(scene.id, root), getClipQuats(scene.id, clip.index)]);
+    const [skeleton, quats, state] = await Promise.all([
+      getSkeleton(scene.id, root),
+      clip.mask & 0x2 ? getClipStream(scene.id, clip.index, 'quats') : null,
+      clip.mask & 0x4 ? getClipStream(scene.id, clip.index, 'state') : null,
+    ]);
     if (useEditor.getState().scene?.id !== scene.id) return;
-    const pose = new Pose(skeleton.bones, animBoneNames);
-    const matched = clip.boneIds.filter((id) => id !== 0x38 && pose.idToPos[id] !== undefined && pose.idToPos[id] !== -1).length;
-    preview = { sceneId: scene.id, node, clip, stream, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
+    const pose = new Pose(
+      skeleton.bones,
+      animBoneNames,
+      skeleton.idToIndex ? Uint8Array.from(skeleton.idToIndex) : null,
+      skeleton.angelPose ? Float32Array.from(skeleton.angelPose) : null,
+    );
+    preview = { sceneId: scene.id, node, clip, quats, state, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
     setState({ node, clip: clip.index });
-    useEditor.getState().status(`Playing ${clip.name} on ${scene.graph.nodes[node]!.name}: ${matched} of ${clip.boneIds.length} bones found on its skeleton`);
+    const parts = [state && pose.rig ? 'body' : null, quats ? `${clip.boneIds.filter((id) => id !== 0x38 && pose.idToPos[id] !== -1).length} bones` : null];
+    useEditor.getState().status(`Playing ${clip.name} on ${scene.graph.nodes[node]!.name}: ${parts.filter(Boolean).join(' and ') || 'nothing this rig has'}`);
     last = performance.now();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(tick);

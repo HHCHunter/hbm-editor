@@ -81,8 +81,7 @@ function ClipDetail({ clip, data, onBack }: { clip: AnimationClipDTO; data: Scen
       </dl>
       {clip.mask & 0x4 ? (
         <p className="browser-summary">
-          The game adapts human-state channels to each character when it plays them. That step isn&apos;t understood yet, so these
-          channels can&apos;t be shown.
+          Human-state channels drive the body: the game fits them onto each character&apos;s own skeleton, arms and legs included.
         </p>
       ) : null}
       <h4 className="group-hdr">Bones ({clip.boneIds.length})</h4>
@@ -141,10 +140,7 @@ export function AnimationBrowser() {
           count={data.value ? `${shown.length} of ${data.value.clips.length} clips` : undefined}
         />
       </div>
-      <p className="browser-summary">
-        Clips with bone rotations (animals, weapons, props) play on a selected object. Human-state clips, which drive the characters&apos; bodies,
-        can&apos;t play yet.
-      </p>
+      <p className="browser-summary">Select an object with a skeleton, then play a clip on it. Blending between clips isn&apos;t simulated yet.</p>
       <BrowserSplit
         id="animations.detail"
         label="Resize the clip details"

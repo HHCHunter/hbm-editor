@@ -1,4 +1,4 @@
-import { f32At, u32At, u8At } from '../binary/bytes';
+import { f32At, u16At, u32At, u8At } from '../binary/bytes';
 import { decodeText } from '../binary/text';
 import { PRIM_TYPE, type PrmFile } from './prm';
 
@@ -6,6 +6,8 @@ import { PRIM_TYPE, type PrmFile } from './prm';
 // the root must be lType 7 with lPropertyFlags bit 0, lPropertyData is a descriptor of four u32s, and
 // slot 1 of that is the BoneDeclHeader, itself descriptor indices:
 //   +0x00 nBones  +0x04 SBoneDefinition[]  +0x08 global bind 3x4[]  +0x0C parent-relative 3x4[]
+//   +0x18 local bone quaternions (the animation runtime's angel pose)
+//   +0x20 EBoneID -> index  +0x24 index -> EBoneID (what Model::Init 0x00190AD0 reads)
 // The byte-matched getters (zprimcontrolwintel.cpp) read the same slots. An SBoneDefinition is
 //   +0x00 V3 Center  +0x0C lPrevBoneNr (0xFFFFFFFF for the root)  +0x10 V3 Size  +0x1C char Name[34]
 //   +0x3E u8 Id  +0x3F u8 BodyPart
@@ -28,6 +30,19 @@ export interface Bone {
 export interface Skeleton {
   root: number;
   bones: Bone[];
+  /**
+   * The animation runtime's own bone tables, baked into the PRM in EBoneID numbering (PELVIS 0 …
+   * GROUND 56, the ids clip streams and the human state use): id → bone index (0xFF absent) and
+   * index → id. Model::Init 0x00190AD0 takes these as they are; the table at SPropertyBones +0x14
+   * uses a different numbering and is never read.
+   */
+  idToIndex: Uint8Array | null;
+  indexToId: Uint16Array | null;
+  /**
+   * The angel pose (SPropertyBones +0x18, prim control slot 43 GetLocalPrimBonesQuats): per bone a
+   * quaternion (x, y, z, w) then its position relative to the parent, 7 floats each.
+   */
+  angelPose: Float32Array | null;
 }
 
 const BONE_DEFINITION = 0x40;
@@ -73,7 +88,21 @@ export function readSkeleton(prm: PrmFile, root: number): Skeleton | null {
       local: local && local.size >= count * MATRIX ? matrix(local.offset + i * MATRIX) : [],
     });
   }
-  return { root, bones };
+  /** A descriptor named by a SPropertyBones slot, when it holds at least `need` bytes. */
+  const slot = (at: number, need: number) => {
+    const d = decl.size >= at + 4 ? prm.descriptor(u32At(prm.data, decl.offset + at)) : null;
+    return d && d.size >= need ? d : null;
+  };
+  const idToIndex = slot(0x20, 60);
+  const indexToId = slot(0x24, count * 2);
+  const angelPose = slot(0x18, count * 28);
+  return {
+    root,
+    bones,
+    idToIndex: idToIndex ? prm.data.slice(idToIndex.offset, idToIndex.offset + idToIndex.size) : null,
+    indexToId: indexToId ? Uint16Array.from({ length: count }, (_, i) => u16At(prm.data, indexToId.offset + i * 2)) : null,
+    angelPose: angelPose ? Float32Array.from({ length: count * 7 }, (_, i) => f32At(prm.data, angelPose.offset + i * 4)) : null,
+  };
 }
 
 /** `a ∘ b` for 3x4 transforms stored as a row-major 3x3 on column vectors plus a translation. */
