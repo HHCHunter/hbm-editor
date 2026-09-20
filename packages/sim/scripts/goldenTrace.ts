@@ -58,7 +58,7 @@ export interface TraceAnimModel {
   slots: { frame: number; blend: number; mode: number; headerIndex: number; clip: string }[];
 }
 
-/** One stage of the animation driver for one model (type 21, version 4). */
+/** One stage of the animation driver for one model (type 21, version 4; stage 5 needs version 5). */
 export interface TraceAnimStage {
   frame: number;
   model: number;
@@ -86,7 +86,7 @@ export function readGoldenTrace(bytes: Uint8Array): GoldenTrace {
   const magic = String.fromCharCode(...bytes.subarray(0, 8));
   if (magic !== 'HBMTRACE') throw new Error('not a golden trace');
   const version = v.getUint32(8, true);
-  if (version < 2 || version > 4) throw new Error(`trace version ${version} isn't supported`);
+  if (version < 2 || version > 5) throw new Error(`trace version ${version} isn't supported`);
 
   const trace: GoldenTrace = {
     remap: [],
