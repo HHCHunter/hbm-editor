@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { nodeCodec, openFileSource, resolveGameDir } from '@hbm/formats/node';
 import { SceneArchive } from '@hbm/scene';
 import { RECORD, quatToMatrix } from '../src/animation/pose';
-import { depackState } from '../src/animation/humanState';
+import { depackState, resetHumanState } from '../src/animation/humanState';
 import { STATE_FLOATS, stateFit, type StateFitRig } from '../src/animation/stateFit';
 import { readGoldenTrace, type TraceAnimStage } from './goldenTrace';
 
@@ -174,6 +174,9 @@ if (values.scene) {
 
   let compared = 0;
   let close = 0;
+  // One state across the whole trace, as the engine keeps m_State: a clip writes only the channels
+  // its groups claim, so the rest carry over from the previous frame or from Reset's standing pose.
+  const state = resetHumanState();
   const worstState: Worst = { value: 0, where: '' };
   const worstSteady: Worst = { value: 0, where: '' };
   const byName = new Map<string, number>();
@@ -189,7 +192,6 @@ if (values.scene) {
     const clip = anm.clips[slot.headerIndex];
     if (!clip) continue;
     byName.set(clip.name, (byName.get(clip.name) ?? 0) + 1);
-    const state = new Float32Array(STATE_FLOATS);
     if (!depackState(anmBytes, clip, slot.frame, state, nb)) continue;
     const engine = Float32Array.from({ length: STATE_FLOATS }, (_, i) => view(want).getFloat32(i * 4, true));
     let frameWorst = 0;

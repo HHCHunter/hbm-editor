@@ -1,11 +1,12 @@
 import type { AnimationClipDTO } from '@hbm/protocol';
-import { Pose } from '@hbm/sim';
+import { Pose, STATE_GROUPS } from '@hbm/sim';
 import { getClipStream, getSkeleton } from '../api/endpoints';
 import { useEditor } from '../state/store';
 
 // Play one clip on one object in the viewport: the animation runtime's pose pipeline (clip streams
 // → bone records → model space → skinning transforms), for checking clips before characters run
-// them. Only bone-rotation streams play; human-state channels need StateFit, not ported yet.
+// them. One clip at a time, so a clip that drives only part of the body (an upper-body clip, say)
+// leaves the rest in the pose ZHumanState::Reset gives; the game would have another clip there.
 
 type Listener = (node: number, skins: Float32Array | null) => void;
 
@@ -117,8 +118,14 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
     );
     preview = { sceneId: scene.id, node, clip, quats, state, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
     setState({ node, clip: clip.index });
-    const parts = [state && pose.rig ? 'body' : null, quats ? `${clip.boneIds.filter((id) => id !== 0x38 && pose.idToPos[id] !== -1).length} bones` : null];
-    useEditor.getState().status(`Playing ${clip.name} on ${scene.graph.nodes[node]!.name}: ${parts.filter(Boolean).join(' and ') || 'nothing this rig has'}`);
+    const groups = STATE_GROUPS.filter((g) => clip.states & g.bit);
+    const partial = groups.length && groups.length < STATE_GROUPS.length;
+    const parts = [
+      state && pose.rig ? (partial ? groups.map((g) => g.name).join(', ') : 'body') : null,
+      quats ? `${clip.boneIds.filter((id) => id !== 0x38 && pose.idToPos[id] !== -1).length} bones` : null,
+    ];
+    const rest = partial ? '; the rest of the body stays in its default pose' : '';
+    useEditor.getState().status(`Playing ${clip.name} on ${scene.graph.nodes[node]!.name}: ${parts.filter(Boolean).join(' and ') || 'nothing this rig has'}${rest}`);
     last = performance.now();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(tick);

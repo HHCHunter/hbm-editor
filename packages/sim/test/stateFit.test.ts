@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATE_FLOATS, stateFit, type StateFitRig } from '../src';
+import { ALL_STATE_GROUPS, STATE_FLOATS, STATE_GROUPS, resetHumanState, stateFit, type StateFitRig } from '../src';
 import { RECORD } from '../src/animation/pose';
 import { getAngle, minTransformQuat, positionJointQuat, qmul, qtran, quatFromAngles021, vnorm } from '../src/animation/quat';
 
@@ -64,6 +64,30 @@ describe('PositionJointQuat', () => {
   });
 });
 
+describe('the default human state', () => {
+  it('is a standing pose, not zeros', () => {
+    const s = resetHumanState();
+    expect(s.length).toBe(STATE_FLOATS);
+    const r = Math.fround(1 / Math.fround(Math.sqrt(2)));
+    // The pelvis, ankles and hands: the slots Reset moves off identity.
+    expect(round(s.subarray(0, 4))).toEqual(round([r, r, 0, 0]));
+    expect(round(s.subarray(16, 20))).toEqual(round([r, -r, 0, 0]));
+    expect(round(s.subarray(20, 24))).toEqual(round([r, -r, 0, 0]));
+    expect(round(s.subarray(24, 28))).toEqual([0, 1, 0, 0]);
+    expect(round(s.subarray(32, 36))).toEqual([0, 1, 0, 0]);
+    // Every other slot is the identity quaternion.
+    for (const i of [1, 2, 3, 7, 9]) expect(round(s.subarray(i * 4, i * 4 + 4))).toEqual([0, 0, 0, 1]);
+    // The floats: pelvis height, chest offset and the two hand targets.
+    expect(round(s.subarray(40, 46))).toEqual([0, 1, 0, 30, 0, 0]);
+    expect(round([s[40 + 16]!, s[40 + 18]!, s[40 + 20]!, s[40 + 22]!])).toEqual([-0.2, 0.3, -0.2, -0.3]);
+  });
+
+  it('names one group per bit of the states mask', () => {
+    expect(STATE_GROUPS.reduce((m, g) => m | g.bit, 0)).toBe(ALL_STATE_GROUPS);
+    expect(STATE_GROUPS.map((g) => g.name)).toContain('left fingers');
+  });
+});
+
 describe('StateFit', () => {
   /** A rig with one bone per EBoneID 0..56, each a unit length along +X from its parent. */
   function rig(): { rig: StateFitRig; bones: Float32Array } {
@@ -104,6 +128,18 @@ describe('StateFit', () => {
     const toe = r.idToIndex[9]!;
     const v = -Math.PI / 4;
     expect(round(bones.subarray(toe * RECORD, toe * RECORD + 4))).toEqual(round([0, Math.sin(v), 0, Math.cos(v)]));
+  });
+
+  it('fits the default state without collapsing any bone', () => {
+    // A clip that drives only part of the body leaves the other groups at these values. With a
+    // zeroed state they would be (0, 0, 0, 0) quaternions, which collapse their bones.
+    const { rig: r, bones } = rig();
+    expect(stateFit(r, bones, resetHumanState())).not.toBeNull();
+    for (let i = 0; i < r.boneCount; i++) {
+      const q = bones.subarray(i * RECORD, i * RECORD + 4);
+      expect(Array.from(q).every(Number.isFinite)).toBe(true);
+      expect(Math.hypot(...q)).toBeGreaterThan(0.5);
+    }
   });
 
   it('refuses a rig without a chest', () => {

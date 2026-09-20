@@ -1,5 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { previewProblem, previewState, startClipPreview, stopClipPreview, subscribePreviewState } from '../playback/clipPreview';
+import { ALL_STATE_GROUPS, STATE_GROUPS } from '@hbm/sim';
 import type { AnimationClipDTO, SceneAnimationsDTO } from '@hbm/protocol';
 import { getSceneAnimations } from '../api/endpoints';
 import { useAsync } from '../hooks/useAsync';
@@ -21,6 +22,14 @@ function clipKind(clip: AnimationClipDTO): string {
   return kinds.join(' + ') || 'none';
 }
 
+/** The parts of the body a human-state clip drives, from its group mask. */
+function stateGroups(clip: AnimationClipDTO): string[] {
+  return STATE_GROUPS.filter((g) => clip.states & g.bit).map((g) => g.name);
+}
+
+/** True when the clip drives only part of the body, so the rest is whatever else is playing. */
+const isPartial = (clip: AnimationClipDTO) => Boolean(clip.mask & 0x4) && (clip.states & ALL_STATE_GROUPS) !== ALL_STATE_GROUPS;
+
 /** "anim:Male_Reg/Male_Reg_Run#Run_Backward" → collection "Male_Reg", clip "Run_Backward". */
 function splitName(name: string): { collection: string; clip: string } {
   const m = /^anim:([^/]*)\/(?:[^#]*#)?(.*)$/.exec(name);
@@ -35,6 +44,13 @@ const COLUMNS: Column<AnimationClipDTO>[] = [
   { id: 'frames', header: 'Frames', width: 5, align: 'end', sortValue: (c) => c.frames, cell: (c) => c.frames },
   { id: 'seconds', header: 'Seconds', width: 5.5, align: 'end', sortValue: seconds, cell: (c) => seconds(c).toFixed(2) },
   { id: 'data', header: 'Data', width: 11, sortValue: clipKind, cell: clipKind },
+  {
+    id: 'body',
+    header: 'Drives',
+    width: 8,
+    sortValue: (c) => (c.mask & 0x4 ? stateGroups(c).length : 0),
+    cell: (c) => (!(c.mask & 0x4) ? '—' : isPartial(c) ? <span title={stateGroups(c).join(', ')}>{stateGroups(c).length} of 9</span> : 'whole body'),
+  },
 ];
 
 function PreviewControls({ clip, data }: { clip: AnimationClipDTO; data: SceneAnimationsDTO }) {
@@ -80,9 +96,19 @@ function ClipDetail({ clip, data, onBack }: { clip: AnimationClipDTO; data: Scen
         <dd className="mono">0x{clip.mask.toString(16).toUpperCase()}</dd>
       </dl>
       {clip.mask & 0x4 ? (
-        <p className="browser-summary">
-          Human-state channels drive the body: the game fits them onto each character&apos;s own skeleton, arms and legs included.
-        </p>
+        <>
+          <dl className="kv">
+            <dt>Drives</dt>
+            <dd>{stateGroups(clip).join(', ') || 'nothing'}</dd>
+          </dl>
+          <p className="browser-summary">
+            {isPartial(clip)
+              ? `This clip drives only part of the body. In the game it plays over another clip, which holds ${STATE_GROUPS.filter((g) => !(clip.states & g.bit))
+                  .map((g) => g.name)
+                  .join(', ')}. Playing it alone leaves those in the default standing pose.`
+              : "Human-state channels drive the body: the game fits them onto each character's own skeleton, arms and legs included."}
+          </p>
+        </>
       ) : null}
       <h4 className="group-hdr">Bones ({clip.boneIds.length})</h4>
       <ul className="side-list">

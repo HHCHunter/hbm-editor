@@ -13,6 +13,6 @@ export { AffectedByLightSwitch, LightFlicker, LightOnOff } from './controllers/l
 export { LightSwitch } from './controllers/lightSwitch';
 export { MatPosAnim, RunMatPosAnim } from './controllers/matPosAnim';
 export { Pose, matrixToQuat, quatToMatrix, type QuatClip, type RigBone } from './animation/pose';
-export { STATE_ID_TO_POS, depackState, type StateClip } from './animation/humanState';
+export { ALL_STATE_GROUPS, STATE_GROUPS, STATE_ID_TO_POS, depackState, resetHumanState, type StateClip } from './animation/humanState';
 export { STATE_FLOATS, stateFit, type HumanState, type StateFitRig } from './animation/stateFit';
 export type { SeedNode, SeedRoutine, SeedValue, SeedVertAnim, SimSeed } from './seed/types';

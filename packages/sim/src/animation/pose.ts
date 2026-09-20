@@ -1,6 +1,6 @@
 import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector } from '@hbm/formats';
-import { depackState, type StateClip } from './humanState';
-import { STATE_FLOATS, stateFit, type StateFitRig } from './stateFit';
+import { depackState, resetHumanState, type StateClip } from './humanState';
+import { stateFit, type HumanState, type StateFitRig } from './stateFit';
 
 // A model's bones as the animation runtime keeps them (animation-runtime.md): one 12-float record
 // per bone, with the local rotation as a quaternion (x, y, z, w) at +0, the local position at +9
@@ -86,6 +86,12 @@ export class Pose {
 
   /** EBoneID → bone index, as Model::Init takes it from the PRM (0xFF for a bone the rig lacks). */
   readonly idToIndex: Uint8Array;
+  /**
+   * m_State (Model +0x288): the human state the clips decode into. It persists across frames, as
+   * the engine's does — a clip writes only the channels its groups claim, and the rest stay as the
+   * last clip left them, or at ZHumanState::Reset's standing pose.
+   */
+  readonly state: HumanState = resetHumanState();
   /** The rig the human state needs: the angel pose and the arm and hip scales. */
   readonly rig: StateFitRig | null;
 
@@ -162,7 +168,7 @@ export class Pose {
    * Header::DePackState then Model::StateFit: decode the clip's human state at `t` (in frames) and
    * fit it onto the bones. Returns false when the clip has no human state or the rig can't take it.
    */
-  applyState(anm: Uint8Array, clip: StateClip, t: number, state = new Float32Array(STATE_FLOATS)): boolean {
+  applyState(anm: Uint8Array, clip: StateClip, t: number, state: HumanState = this.state): boolean {
     if (!this.rig || !depackState(anm, clip, t, state, this.bones.length)) return false;
     return stateFit(this.rig, this.records, state) !== null;
   }
