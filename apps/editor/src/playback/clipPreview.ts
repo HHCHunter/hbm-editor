@@ -5,8 +5,14 @@ import { useEditor } from '../state/store';
 
 // Play one clip on one object in the viewport: the animation runtime's pose pipeline (clip streams
 // → bone records → model space → skinning transforms), for checking clips before characters run
-// them. One clip at a time, so a clip that drives only part of the body (an upper-body clip, say)
-// leaves the rest in the pose ZHumanState::Reset gives; the game would have another clip there.
+// them.
+//
+// A clip that drives only part of the body needs another clip under it. The engine always has one,
+// in a second ActiveAnimation slot; ZHumanState::Reset, which is what an unclaimed group would
+// otherwise fall back to, is a calibration pose, not a standing one — its foot IK targets are the
+// model origin, so both legs collapse onto one point. So a partial clip is played over a base clip
+// from the same collection. That needs no blending: a clip writes only the channels of the groups
+// it claims, so decoding the base first and the partial clip second layers them exactly.
 
 type Listener = (node: number, skins: Float32Array | null) => void;
 
@@ -21,9 +27,41 @@ interface Preview {
   quats: Uint8Array | null;
   state: Uint8Array | null;
   poses: Uint8Array | null;
+  /** The clip under a partial one: its own human state and frame, advancing at the same rate. */
+  base: { clip: AnimationClipDTO; state: Uint8Array; frame: number } | null;
   pose: Pose;
   skins: Float32Array;
   frame: number;
+}
+
+/** Every group: what a clip has to claim to stand on its own. */
+const ALL_GROUPS = 0x1ff;
+
+/** "anim:Hero/Hero_UB#UB_Punch_Gun" → "Hero". */
+const collectionOf = (name: string) => {
+  const colon = name.indexOf(':');
+  const slash = name.indexOf('/');
+  return colon < 0 || slash < colon ? '' : name.slice(colon + 1, slash);
+};
+
+/** Names an idle is likely to have, best first. */
+const IDLE_NAMES = [/#Stand_Do_Nothing$/i, /#Stand_Relaxed$/i, /#Stand[^#]*$/i, /#Idle[^#]*$/i];
+
+/**
+ * The clip to play under `clip`, or null when it drives the whole body and needs none: a full-body
+ * clip from the same collection, preferring one that looks like an idle.
+ */
+export function chooseBaseClip(clip: AnimationClipDTO, clips: readonly AnimationClipDTO[]): AnimationClipDTO | null {
+  if (!(clip.mask & 0x4) || (clip.states & ALL_GROUPS) === ALL_GROUPS) return null;
+  const collection = collectionOf(clip.name);
+  const whole = clips.filter(
+    (c) => c.index !== clip.index && c.mask & 0x4 && (c.states & ALL_GROUPS) === ALL_GROUPS && collectionOf(c.name) === collection,
+  );
+  for (const pattern of IDLE_NAMES) {
+    const hit = whole.find((c) => pattern.test(c.name));
+    if (hit) return hit;
+  }
+  return whole[0] ?? null;
 }
 
 let preview: Preview | null = null;
@@ -80,6 +118,8 @@ export function previewProblem(clip: AnimationClipDTO | null, node: number | nul
 function poseAt(p: Preview, seconds: number): void {
   p.pose.reset();
   blendOutPoseWeights(p.pose.poseWeights, seconds);
+  // The base clip first, so the groups this clip doesn't claim come from it rather than from Reset.
+  if (p.base) p.pose.applyState(p.base.state, { ...p.base.clip, stateData: 0 }, p.base.frame);
   if (p.state) p.pose.applyState(p.state, { ...p.clip, stateData: 0 }, p.frame);
   if (p.quats) p.pose.applyQuats(p.quats, { ...p.clip, quatData: 0 }, p.frame);
   if (p.poses) p.pose.applyPose(p.poses, { ...p.clip, poseData: 0 }, p.frame);
@@ -97,10 +137,16 @@ const tick = (now: number) => {
   // Looping, as play mode 1 does; the last frame is reached with blend 1 and then wraps.
   const end = Math.max(1, p.clip.frames - 1);
   p.frame = (p.frame + seconds * FRAMES_PER_SECOND) % end;
+  if (p.base) p.base.frame = (p.base.frame + seconds * FRAMES_PER_SECOND) % Math.max(1, p.base.clip.frames - 1);
   poseAt(p, seconds);
 };
 
-export async function startClipPreview(clip: AnimationClipDTO, node: number, animBoneNames: readonly string[]): Promise<void> {
+export async function startClipPreview(
+  clip: AnimationClipDTO,
+  node: number,
+  animBoneNames: readonly string[],
+  clips: readonly AnimationClipDTO[] = [],
+): Promise<void> {
   const scene = useEditor.getState().scene;
   const problem = previewProblem(clip, node);
   if (!scene || problem) {
@@ -109,12 +155,14 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
   }
   stopClipPreview();
   const root = scene.graph.nodes[node]!.meshRoot;
+  const baseClip = chooseBaseClip(clip, clips);
   try {
-    const [skeleton, quats, state, poses] = await Promise.all([
+    const [skeleton, quats, state, poses, baseState] = await Promise.all([
       getSkeleton(scene.id, root),
       clip.mask & 0x2 ? getClipStream(scene.id, clip.index, 'quats') : null,
       clip.mask & 0x4 ? getClipStream(scene.id, clip.index, 'state') : null,
       clip.mask & 0x20 ? getClipStream(scene.id, clip.index, 'pose') : null,
+      baseClip ? getClipStream(scene.id, baseClip.index, 'state') : null,
     ]);
     if (useEditor.getState().scene?.id !== scene.id) return;
     const pose = new Pose(
@@ -137,7 +185,8 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
           }
         : null,
     );
-    preview = { sceneId: scene.id, node, clip, quats, state, poses, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
+    const base = baseClip && baseState ? { clip: baseClip, state: baseState, frame: 0 } : null;
+    preview = { sceneId: scene.id, node, clip, quats, state, poses, base, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
     setState({ node, clip: clip.index });
     const groups = STATE_GROUPS.filter((g) => clip.states & g.bit);
     const partial = groups.length && groups.length < STATE_GROUPS.length;
@@ -145,7 +194,11 @@ export async function startClipPreview(clip: AnimationClipDTO, node: number, ani
       state && pose.rig ? (partial ? groups.map((g) => g.name).join(', ') : 'body') : null,
       quats ? `${clip.boneIds.filter((id) => id !== 0x38 && pose.idToPos[id] !== -1).length} bones` : null,
     ];
-    const rest = partial ? '; the rest of the body stays in its default pose' : '';
+    const rest = !partial
+      ? ''
+      : base
+        ? `, over ${base.clip.name.replace(/^.*#/, '')} for the rest`
+        : '; nothing found to play under it, so the rest falls back to the default pose';
     useEditor.getState().status(`Playing ${clip.name} on ${scene.graph.nodes[node]!.name}: ${parts.filter(Boolean).join(' and ') || 'nothing this rig has'}${rest}`);
     last = performance.now();
     cancelAnimationFrame(raf);

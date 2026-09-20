@@ -669,6 +669,9 @@ export class SceneRenderer {
           // The root bone (GROUND) is the placement origin, not a joint: its links to PELVIS and to
           // camera_bone (in front of the head) would draw as lines through and beside the body.
           if (!parent || parent.parent < 0) return;
+          // Deformation helpers, not joints: the twenty FA_* facial bones all hang off HEAD and draw
+          // as a fan across the face, and the xtra_*mus_* muscle bones as spurs inside the body.
+          if (/^(FA_|xtra_)/.test(bone.name)) return;
           ends.push(bone.parent, i);
         });
         const positions = new Float32Array(ends.length * 3);

@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { previewProblem, previewState, startClipPreview, stopClipPreview, subscribePreviewState } from '../playback/clipPreview';
+import { chooseBaseClip, previewProblem, previewState, startClipPreview, stopClipPreview, subscribePreviewState } from '../playback/clipPreview';
 import { ALL_STATE_GROUPS, STATE_GROUPS } from '@hbm/sim';
 import type { AnimationClipDTO, SceneAnimationsDTO } from '@hbm/protocol';
 import { getSceneAnimations } from '../api/endpoints';
@@ -65,13 +65,27 @@ function PreviewControls({ clip, data }: { clip: AnimationClipDTO; data: SceneAn
       ) : (
         <Button
           aria-disabled={problem ? true : undefined}
-          onClick={() => void (problem ? useEditor.getState().status(problem) : startClipPreview(clip, selected!, data.boneNames))}
+          onClick={() => void (problem ? useEditor.getState().status(problem) : startClipPreview(clip, selected!, data.boneNames, data.clips))}
         >
           Play on Selection
         </Button>
       )}
       {problem && !thisClip && <span className="list-meta">{problem}</span>}
     </div>
+  );
+}
+
+/** What a partial clip leaves to whatever is underneath, and what the preview puts there. */
+function PartialNote({ clip, data }: { clip: AnimationClipDTO; data: SceneAnimationsDTO }) {
+  const missing = STATE_GROUPS.filter((g) => !(clip.states & g.bit))
+    .map((g) => g.name)
+    .join(', ');
+  const base = chooseBaseClip(clip, data.clips);
+  return (
+    <>
+      This clip drives only part of the body; another clip holds {missing}. The preview plays it over{' '}
+      {base ? <strong>{base.name.replace(/^.*#/, '')}</strong> : 'nothing, since this collection has no whole-body clip'}.
+    </>
   );
 }
 
@@ -102,11 +116,7 @@ function ClipDetail({ clip, data, onBack }: { clip: AnimationClipDTO; data: Scen
             <dd>{stateGroups(clip).join(', ') || 'nothing'}</dd>
           </dl>
           <p className="browser-summary">
-            {isPartial(clip)
-              ? `This clip drives only part of the body. In the game it plays over another clip, which holds ${STATE_GROUPS.filter((g) => !(clip.states & g.bit))
-                  .map((g) => g.name)
-                  .join(', ')}. Playing it alone leaves those in the default standing pose.`
-              : "Human-state channels drive the body: the game fits them onto each character's own skeleton, arms and legs included."}
+            {isPartial(clip) ? <PartialNote clip={clip} data={data} /> : "Human-state channels drive the body: the game fits them onto each character's own skeleton, arms and legs included."}
           </p>
         </>
       ) : null}
