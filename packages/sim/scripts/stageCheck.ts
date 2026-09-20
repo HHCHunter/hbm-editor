@@ -27,42 +27,71 @@ if (!values.trace) {
 const trace = readGoldenTrace(new Uint8Array(await readFile(values.trace)));
 const view = (s: TraceAnimStage) => new DataView(s.bytes.buffer, s.bytes.byteOffset, s.bytes.byteLength);
 
-const rigRecord = trace.animStages.find((s) => s.stage === 0);
-if (!rigRecord) {
-  console.error('this trace has no rig record (stage 0)');
-  process.exit(1);
+interface Rig {
+  nb: number;
+  indexToId: Uint16Array;
+  parent: Uint8Array;
+  fit: StateFitRig;
 }
-const nb = rigRecord.count;
-{
-  const d = view(rigRecord);
+
+/**
+ * A rig record (stage 0). The producer re-emits one whenever a model's rig changes -- an LOD change
+ * frees a 99-bone Model and allocates a 29-bone one at the same address -- so the rig has to be
+ * tracked per model as the records go by, not read once (golden-traces.md, record 21).
+ */
+function readRig(record: TraceAnimStage): Rig {
+  const nb = record.count;
+  const d = view(record);
   const present = d.getUint32(8, true);
-  if ((present & 7) !== 7) console.log(`note: the rig record is missing tables (present bits ${present.toString(2)})`);
+  if ((present & 7) !== 7) console.log(`note: a rig record is missing tables (present bits ${present.toString(2)})`);
+  let at = 12;
+  const indexToId = Uint16Array.from({ length: nb }, (_, i) => d.getUint16(at + i * 2, true));
+  at += nb * 2;
+  const parent = Uint8Array.from({ length: nb }, (_, i) => record.bytes[at + i]!);
+  at += nb;
+  const angelPose = Float32Array.from({ length: nb * 7 }, (_, i) => d.getFloat32(at + i * 4, true));
+  const idToIndex = new Uint8Array(256).fill(0xff);
+  indexToId.forEach((id, index) => {
+    if (id < 256) idToIndex[id] = index;
+  });
+  return {
+    nb,
+    indexToId,
+    parent,
+    fit: { boneCount: nb, idToIndex, angelPose, armScale: d.getFloat32(0, true), hipScale: d.getFloat32(4, true) },
+  };
 }
-const rigView = view(rigRecord);
-const armScale = rigView.getFloat32(0, true);
-const hipScale = rigView.getFloat32(4, true);
-let at = 12;
-const indexToId = Uint16Array.from({ length: nb }, (_, i) => rigView.getUint16(at + i * 2, true));
-at += nb * 2;
-const parent = Uint8Array.from({ length: nb }, (_, i) => rigRecord.bytes[at + i]!);
-at += nb;
-const angelPose = Float32Array.from({ length: nb * 7 }, (_, i) => rigView.getFloat32(at + i * 4, true));
 
-const idToIndex = new Uint8Array(256).fill(0xff);
-indexToId.forEach((id, index) => {
-  if (id < 256) idToIndex[id] = index;
-});
-const rig: StateFitRig = { boneCount: nb, idToIndex, angelPose, armScale, hipScale };
-console.log(`rig: ${nb} bones, arm scale ${armScale}, hip scale ${hipScale}; ids ${[...indexToId].slice(0, 8).join(',')}…`);
+/** The bytes a stage body must have for a rig, so a stale rig is dropped rather than misread. */
+const stageBytes = (stage: number, rig: Rig) => (stage === 1 || stage === 4 ? 0x1a0 : rig.nb * 0x30);
 
-/** Stage bodies by frame. */
-const byFrame = new Map<number, Map<number, TraceAnimStage>>();
+/** Stage bodies by frame and model, each with the rig that was current when they were written. */
+const groups = new Map<string, { frame: number; rig: Rig; stages: Map<number, TraceAnimStage> }>();
+const rigOf = new Map<number, Rig>();
+const rigsSeen = new Map<number, Set<number>>();
+let dropped = 0;
 for (const s of trace.animStages) {
-  if (s.stage === 0) continue;
-  const m = byFrame.get(s.frame) ?? new Map();
-  m.set(s.stage, s);
-  byFrame.set(s.frame, m);
+  if (s.stage === 0) {
+    rigOf.set(s.model, readRig(s));
+    const seen = rigsSeen.get(s.model) ?? new Set();
+    seen.add(s.count);
+    rigsSeen.set(s.model, seen);
+    continue;
+  }
+  const rig = rigOf.get(s.model);
+  if (!rig) continue;
+  if (s.count !== stageBytes(s.stage, rig)) {
+    dropped++;
+    continue;
+  }
+  const key = `${s.frame}:${s.model}`;
+  const group = groups.get(key) ?? { frame: s.frame, rig, stages: new Map() };
+  group.stages.set(s.stage, s);
+  groups.set(key, group);
 }
+const rigSummary = [...rigsSeen].map(([model, counts]) => `0x${model.toString(16)}: ${[...counts].join('/')} bones`).join(', ');
+console.log(`rigs: ${rigSummary}`);
+if (dropped) console.log(`dropped ${dropped} stage records whose size didn't match their model's current rig`);
 
 interface Worst {
   value: number;
@@ -77,16 +106,16 @@ const bump = (w: Worst, value: number, where: string) => {
     w.where = where;
   }
 };
-const boneName = (i: number) => `bone ${i} (id ${indexToId[i]})`;
-
 let fitFrames = 0;
 let modelFrames = 0;
 let reported = 0;
 /** Bones whose model-space transform differs, by EBoneID: these are what AnimateQuats rewrote. */
 const modelOff = new Map<number, number>();
 const limit = Number(values.frames ?? 1e9);
-for (const [frame, stages] of [...byFrame].sort((a, b) => a[0] - b[0])) {
+for (const { frame, rig, stages } of [...groups.values()].sort((a, b) => a.frame - b.frame)) {
   if (fitFrames >= limit) break;
+  const { nb, indexToId, parent } = rig;
+  const boneName = (i: number) => `bone ${i} (id ${indexToId[i]})`;
   const inState = stages.get(1);
   const outBones = stages.get(2);
   const modelSpace = stages.get(3);
@@ -97,7 +126,7 @@ for (const [frame, stages] of [...byFrame].sort((a, b) => a[0] - b[0])) {
     // Bones StateFit doesn't write keep what the driver left there, so start from the engine's own
     // output and compare the ones it computes.
     const bones = Float32Array.from(want);
-    stateFit(rig, bones, state);
+    stateFit(rig.fit, bones, state);
     if (values.verbose) {
       for (let i = 0; i < nb; i++) {
         const off = i * RECORD;
@@ -181,18 +210,17 @@ if (values.scene) {
   const worstSteady: Worst = { value: 0, where: '' };
   const byName = new Map<string, number>();
   for (const model of trace.animModels) {
-    // Only the model the stages were recorded for; the trace holds every drawn character.
-    if (model.model !== rigRecord.model) continue;
-    const stages = byFrame.get(model.frame);
-    const want = stages?.get(1);
-    if (!want || model.slots.length === 0) continue;
+    // The trace holds every drawn character, so only the models the stages were recorded for.
+    const group = groups.get(`${model.frame}:${model.model}`);
+    const want = group?.stages.get(1);
+    if (!group || !want || model.slots.length === 0) continue;
     // The one playing slot: a play mode other than "stop".
     const slot = model.slots.find((s) => (s.mode & 7) !== 0 && s.headerIndex >= 0);
     if (!slot) continue;
     const clip = anm.clips[slot.headerIndex];
     if (!clip) continue;
     byName.set(clip.name, (byName.get(clip.name) ?? 0) + 1);
-    if (!depackState(anmBytes, clip, slot.frame, state, nb)) continue;
+    if (!depackState(anmBytes, clip, slot.frame, state, group.rig.nb)) continue;
     const engine = Float32Array.from({ length: STATE_FLOATS }, (_, i) => view(want).getFloat32(i * 4, true));
     let frameWorst = 0;
     for (let i = 0; i < STATE_FLOATS; i++) frameWorst = Math.max(frameWorst, Math.abs(state[i]! - engine[i]!) / Math.max(1, Math.abs(engine[i]!)));
