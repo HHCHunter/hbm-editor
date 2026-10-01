@@ -1,6 +1,7 @@
-import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector, type PoseTable } from '@hbm/formats';
-import { depackPose, poseRotationAndTranslation, type PoseClip } from './facialPose';
+import { CLIP_FRAME_SNAP, CLIP_QUATS, composeTransforms, depackVector, normalizeQuat, quatBlend, type PoseTable } from '@hbm/formats';
+import { blendOutPoseWeights, depackPose, poseRotationAndTranslation, type PoseClip } from './facialPose';
 import { depackState, resetHumanState, type StateClip } from './humanState';
+import { blendHumanState, stateBlending, type StateBlending } from './stateBlend';
 import { stateFit, type HumanState, type StateFitRig } from './stateFit';
 
 // A model's bones as the animation runtime keeps them (animation-runtime.md): one 12-float record
@@ -35,6 +36,35 @@ export interface QuatClip {
   fps: number;
   mask: number;
   quatData: number | null;
+}
+
+/**
+ * One ActiveAnimation slot as the driver reads it (animation-runtime.md, "ActiveAnimation slots").
+ * Slots are passed in depack order, so later ones win. Each stream comes with the bytes it is read
+ * from, since a caller may hold the streams separately.
+ */
+export interface AnimSlot {
+  frame: number;
+  /** Cross-fade time in 25 fps frames (+0x10). */
+  blend: number;
+  /** MagicNr 0x0018C5C0: a new value is what starts a cross-fade toward this slot. */
+  magic: number;
+  /** The state groups the clip claims (Header +0x00). */
+  states: number;
+  /** Header +0x20 isn't -1, which makes a human-state clip a face clip. */
+  hasPoseOffset: boolean;
+  state: { anm: Uint8Array; clip: StateClip } | null;
+  quats: { anm: Uint8Array; clip: QuatClip } | null;
+  poses: { anm: Uint8Array; clip: PoseClip } | null;
+}
+
+/** The hand attachers' bone ids, which AnimateQuats puts back to the angel pose when no stream drives them. */
+const ATTACHERS = [0x3a, 0x3b] as const;
+
+/** A quaternion stream's bone ids: `u8 n; u16 ids[n]` at its start. */
+function quatStreamIds(anm: Uint8Array, at: number): number[] {
+  const n = anm[at] ?? 0;
+  return Array.from({ length: n }, (_, k) => anm[at + 1 + k * 2]! | (anm[at + 2 + k * 2]! << 8));
 }
 
 /** An ordinary rotation matrix to a quaternion (x, y, z, w). */
@@ -102,6 +132,19 @@ export class Pose {
   readonly poseWeights: Float32Array;
   /** The rig the human state needs: the angel pose and the arm and hip scales. */
   readonly rig: StateFitRig | null;
+  /**
+   * m_BlendBones (Model +0x2A0): the previous frame's bones, which the next frame starts from and
+   * BlendQuats fades away from. Seeded from the angel pose, as Model::Init does.
+   */
+  readonly blendBones: Float32Array;
+  /** m_StateBlending (Model +0x290): each state group's fade. */
+  readonly stateBlending: StateBlending[] = stateBlending();
+  /** The bones' m_MagicNr (+0x20) and m_Blend (+0x1C), set by the quaternion streams. */
+  private readonly boneMagic: Int32Array;
+  private readonly boneBlend: Float32Array;
+  /** The blend bones' magic and remaining fade time. */
+  private readonly fadeMagic: Int32Array;
+  private readonly fadeTime: Float32Array;
 
   /**
    * `idToIndex` and `angelPose` are the model's own tables (Skeleton.idToIndex / angelPose, from
@@ -160,7 +203,114 @@ export class Pose {
       this.bind.set([t[9]!, t[10]!, t[11]!], r + 4);
       this.bind.set([t[9]!, t[10]!, t[11]!], r + 9);
     });
+    this.blendBones = this.bind.slice();
+    if (angelPose) {
+      for (let i = 0; i < n; i++) {
+        const a = i * 7;
+        const r = i * RECORD;
+        this.blendBones.set(angelPose.subarray(a, a + 4), r);
+        this.blendBones.set(angelPose.subarray(a + 4, a + 7), r + 4);
+        this.blendBones.set(angelPose.subarray(a + 4, a + 7), r + 9);
+      }
+    }
+    this.boneMagic = new Int32Array(n).fill(-1);
+    this.boneBlend = new Float32Array(n);
+    this.fadeMagic = new Int32Array(n).fill(-1);
+    this.fadeTime = new Float32Array(n);
     this.reset();
+  }
+
+  /**
+   * One frame of the per-model driver 0x00075450 (animation-runtime.md, "Frame pipeline"): start
+   * from the previous frame's bones, decay the pose weights, AnimateState (ending in
+   * ZHumanState::Blend), StateFit, AnimateQuats with the hand-attacher reset, BlendQuats, the
+   * actor's pose effects, PoseRotationAndTranslation and ModelSpaceBones. `dt` is the scene delta
+   * in seconds.
+   *
+   * Not here: LookAt and Bank, the aim path, mirroring, dual-frame slots and the Hitman's attacher
+   * freeze.
+   */
+  animate(slots: readonly AnimSlot[], dt: number, poseEffects?: (faceAnimated: boolean) => void): void {
+    const n = this.bones.length;
+    const { records } = this;
+    records.set(this.blendBones.subarray(RECORD, n * RECORD), RECORD);
+    if (this.poses) blendOutPoseWeights(this.poseWeights, dt);
+
+    // Model::AnimateState: decode every slot into a copy of the state, then blend the state toward it.
+    let faceAnimated = false;
+    if (this.rig) {
+      const decoded = this.state.slice();
+      const current = stateBlending();
+      let claimed = 0;
+      for (const slot of slots) {
+        if (!slot.state) continue;
+        depackState(slot.state.anm, slot.state.clip, slot.frame, decoded, n);
+        if (n >= 50 && slot.hasPoseOffset && this.poses) {
+          faceAnimated = true;
+          if (slot.poses) this.decodePose(slot.poses.anm, slot.poses.clip, slot.frame);
+        }
+        claimed |= slot.states;
+        for (let g = 0; g < 9; g++) if (slot.states & (1 << g)) current[g] = { magic: slot.magic, time: slot.blend };
+      }
+      blendHumanState(claimed, this.state, decoded, this.stateBlending, current, dt);
+      stateFit(this.rig, records, this.state);
+    }
+
+    // Model::AnimateQuats: each stream marks the bones it wrote with its slot's magic and blend.
+    let attached = 0;
+    for (const slot of slots) {
+      if (!slot.quats || !this.applyQuats(slot.quats.anm, slot.quats.clip, slot.frame)) continue;
+      for (const id of quatStreamIds(slot.quats.anm, slot.quats.clip.quatData!)) {
+        const i = this.idToIndex[id] ?? 0xff;
+        if (i === 0xff || i >= n) continue;
+        this.boneMagic[i] = slot.magic;
+        this.boneBlend[i] = slot.blend;
+        if (id === ATTACHERS[0]) attached |= 1;
+        if (id === ATTACHERS[1]) attached |= 2;
+      }
+    }
+    const rig = this.rig;
+    if (slots.length && rig) {
+      ATTACHERS.forEach((id, bit) => {
+        const i = this.idToIndex[id]!;
+        if (attached & (1 << bit) || i === 0xff || i >= n) return;
+        const a = i * 7;
+        records.set(rig.angelPose.subarray(a + 4, a + 7), i * RECORD + 9);
+        records.set(rig.angelPose.subarray(a, a + 4), i * RECORD);
+      });
+    }
+
+    this.blendQuats(dt);
+    poseEffects?.(faceAnimated);
+    this.applyPoseWeights();
+    this.modelSpace();
+  }
+
+  /**
+   * Model::BlendQuats 0x0018F880: a bone whose magic changed starts fading from where it was over
+   * its new slot's blend time (none the first time), and each frame closes `25·dt / T` of what is
+   * left. The result becomes the next frame's starting point.
+   */
+  private blendQuats(dt: number): void {
+    const { records, blendBones } = this;
+    const step = Math.fround(dt * 25);
+    for (let i = 1; i < this.bones.length; i++) {
+      const r = i * RECORD;
+      if (this.fadeMagic[i] !== this.boneMagic[i]) {
+        this.fadeTime[i] = this.fadeMagic[i] === -1 ? 0 : this.boneBlend[i]!;
+        this.fadeMagic[i] = this.boneMagic[i]!;
+      }
+      const T = this.fadeTime[i]!;
+      if (step < T) {
+        const a = Math.fround(step / T);
+        const q = quatBlend(blendBones.subarray(r, r + 4), records.subarray(r, r + 4), a);
+        normalizeQuat(q);
+        records.set(q, r);
+        for (let c = 9; c < 12; c++) records[r + c] = Math.fround(blendBones[r + c]! + Math.fround(Math.fround(records[r + c]! - blendBones[r + c]!) * a));
+        this.fadeTime[i] = Math.max(0, Math.fround(T - step));
+      }
+      blendBones.set(records.subarray(r, r + RECORD), r);
+    }
   }
 
   /** Back to the bind pose (the driver's m_Bones ← m_BlendBones, before any clip). */

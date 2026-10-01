@@ -12,7 +12,7 @@ export { rotateRows } from './controllers/spin';
 export { AffectedByLightSwitch, LightFlicker, LightOnOff } from './controllers/lights';
 export { LightSwitch } from './controllers/lightSwitch';
 export { MatPosAnim, RunMatPosAnim } from './controllers/matPosAnim';
-export { Pose, matrixToQuat, quatToMatrix, type QuatClip, type RigBone } from './animation/pose';
+export { Pose, matrixToQuat, quatToMatrix, type AnimSlot, type QuatClip, type RigBone } from './animation/pose';
 export { POSE_BLEND_OUT_RATE, blendOutPoseWeights, depackPose, poseRotationAndTranslation, type PoseClip } from './animation/facialPose';
 export { BLINK_POSE_NAME, Blink, NO_POSE_ID } from './animation/blink';
 export { STATE_GROUP_CHANNELS, blendHumanState, stateBlending, type StateBlending } from './animation/stateBlend';

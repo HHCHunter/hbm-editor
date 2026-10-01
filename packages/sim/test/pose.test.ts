@@ -43,4 +43,16 @@ describe('Pose', () => {
     pose.modelSpace();
     expect(round(pose.model.subarray(33, 36))).toEqual([-20, 100, 0]);
   });
+
+  it('starts each frame from the last one, seeded from the angel pose', () => {
+    // An angel pose that puts the tail 30 behind rather than 20.
+    const angel = Float32Array.from([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 100, 0, ...matrixToQuat([0, 0, 1, 0, 1, 0, -1, 0, 0]), 0, 0, -30]);
+    const pose = new Pose(rig(), ['PELVIS', 'SHARK_ROOT', 'shark_tail'], null, angel);
+    pose.animate([], 1 / 25);
+    expect(round(pose.model.subarray(33, 36))).toEqual([0, 100, -30]);
+    // Nothing drives the bones, so they hold.
+    pose.records.set([0, 0, -99], 24 + 9);
+    pose.animate([], 1 / 25);
+    expect(round(pose.model.subarray(33, 36))).toEqual([0, 100, -30]);
+  });
 });
