@@ -60,14 +60,24 @@ describe('clock', () => {
 
   it('stands still while paused and resumes where it stopped', () => {
     const clock = new SceneClock();
-    clock.advance(0.5);
+    for (let i = 0; i < 8; i++) clock.advance(1 / 16);
     expect(clock.ticks).toBe(512);
     clock.paused = true;
-    clock.advance(0.5);
+    for (let i = 0; i < 8; i++) clock.advance(1 / 16);
     expect(clock.ticks).toBe(512);
     clock.paused = false;
-    clock.advance(0.25);
+    for (let i = 0; i < 4; i++) clock.advance(1 / 16);
     expect(clock.ticks).toBe(768);
+  });
+
+  it('smooths the frame time and caps it at 0.1 s', () => {
+    const clock = new SceneClock();
+    clock.advance(0.05);
+    expect(clock.gameDelta).toBe(Math.fround(0.05));
+    clock.advance(0.15);
+    expect(clock.gameDelta).toBe(Math.fround(0.3 * 0.15 + 0.7 * 0.05));
+    clock.advance(1);
+    expect(clock.gameDelta).toBe(Math.fround(0.1));
   });
 });
 

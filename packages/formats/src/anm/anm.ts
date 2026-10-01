@@ -25,8 +25,13 @@ export const ANM_CHUNK = { COLLECTION: 5, COLLECTION_BODY: 6, MANAGER: 4 } as co
 
 export const CLIP_QUATS = 0x02;
 export const CLIP_HUMAN_STATE = 0x04;
+/** Don't use this clip's ground motion (read by GroundAnimated 0x00116770). */
+export const CLIP_NO_GROUND_MOTION = 0x08;
+/** The engine's uncompressed path (DePackUncompressed); nothing here decodes it yet. */
 export const CLIP_BONE_LIST = 0x10;
 export const CLIP_POSE = 0x20;
+/** Eligible to be the ground animation. */
+export const CLIP_GROUND_ANIMATION = 0x40;
 export const CLIP_FRAME_SNAP = 0x04000000;
 /** The bone id of the root (ground) track. */
 export const ROOT_TRACK_BONE = 0x38;

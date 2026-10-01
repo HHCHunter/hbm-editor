@@ -88,7 +88,7 @@ export class Pose {
   /** EBoneID → bone index, as Model::Init takes it from the PRM (0xFF for a bone the rig lacks). */
   readonly idToIndex: Uint8Array;
   /**
-   * m_State (Model +0x288): the human state the clips decode into. It persists across frames, as
+   * m_State (Model +0x298): the human state the clips decode into. It persists across frames, as
    * the engine's does — a clip writes only the channels its groups claim, and the rest stay as the
    * last clip left them, or at ZHumanState::Reset's standing pose.
    */

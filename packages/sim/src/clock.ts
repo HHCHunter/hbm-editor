@@ -41,13 +41,22 @@ export class SceneClock {
   /** ZSysInterface +0xB28. */
   timeMultiplier = 1;
   private gameSeconds = 0;
+  /** The smoothed frame time (+0x1440, a double). */
+  private smoothed = 0;
   private pauseOffset = 0;
 
-  /** Advance by a wall-clock frame time, the way the frame timer does (clamped to 1 s, then scaled). */
+  /**
+   * Advance by a wall-clock frame time, as ZSysInterfaceWintel::StepTime 0x00051640 does
+   * (determinism.md, "Game clock"): clamp to 1 s, smooth as 0.3 × dt + 0.7 × the previous value
+   * (seeded with dt), cap at 0.1 s, then scale by the multiplier. The game seconds accumulate the
+   * double; +0x3C keeps it as a float.
+   */
   advance(realSeconds: number): void {
-    const dt = f32(Math.min(Math.max(realSeconds, 0), 1) * this.timeMultiplier);
-    this.gameDelta = dt;
-    this.gameSeconds += dt;
+    const dt = Math.min(Math.max(realSeconds, 0), 1);
+    this.smoothed = this.smoothed === 0 ? dt : 0.3 * dt + 0.7 * this.smoothed;
+    const gameDelta = Math.min(this.smoothed, 0.1) * this.timeMultiplier;
+    this.gameDelta = f32(gameDelta);
+    this.gameSeconds += gameDelta;
     const gameTicks = ftol(this.gameSeconds * TICKS_PER_SECOND);
     if (this.paused) this.pauseOffset = this.ticks - gameTicks;
     this.set(gameTicks + this.pauseOffset);
@@ -60,9 +69,10 @@ export class SceneClock {
     this.delta = ticksToSeconds(this.ticks - this.previous);
   }
 
+  /** ZSysInterfaceWintel::ClearTime 0x000519B0, which keeps the scene delta (+0x50). */
   reset(): void {
     this.ticks = this.previous = 0;
-    this.delta = this.gameDelta = 0;
-    this.gameSeconds = this.pauseOffset = 0;
+    this.gameDelta = 0;
+    this.gameSeconds = this.smoothed = this.pauseOffset = 0;
   }
 }

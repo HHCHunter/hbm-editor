@@ -45,6 +45,7 @@ export interface PrimObjectHeader extends PrimHeader {
   propertyData: number;
   numObjects: number;
   objectTable: number;
+  /** The mesh's collision octree (oct.md): with bit 0 set, `offset | 1` into the scene's .OCT, resolved by 0x000BBDD0. */
   coliId: number;
   min: [number, number, number];
   max: [number, number, number];

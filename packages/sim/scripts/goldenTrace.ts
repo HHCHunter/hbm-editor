@@ -1,4 +1,4 @@
-// Reader for the recompilation's golden scene traces (docs/engine/golden-traces.md, version 2):
+// Reader for the recompilation's golden scene traces (docs/engine/golden-traces.md, versions 2 to 5):
 // recordings of the retail engine running a scene, used here as the reference the simulation must
 // reproduce. Only the records the checks use are decoded.
 
@@ -62,7 +62,7 @@ export interface TraceAnimModel {
 export interface TraceAnimStage {
   frame: number;
   model: number;
-  /** 0 rig, 1 StateFit in, 2 StateFit out, 3 model space, 4 AnimateState out. */
+  /** 0 rig, 1 StateFit in, 2 StateFit out, 3 model space, 4 AnimateState out, 5 ZHumanState::Blend (v5). */
   stage: number;
   count: number;
   bytes: Uint8Array;
