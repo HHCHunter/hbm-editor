@@ -5,18 +5,23 @@ import {
   PrmFile,
   cacheFileName,
   findMember,
+  navmeshBlob,
   readGms,
   readMember,
   readAnm,
   readPrpTree,
   readTex,
+  readNavmesh,
+  readRoomTree,
   type AnmFile,
   readZipDirectory,
   unpackChunk,
   type Codec,
   type GmsImage,
+  type Navmesh,
   type PrpTree,
   type RandomAccess,
+  type RoomTree,
   type TexFile,
   type ZipDirectory,
   type ZipEntry,
@@ -107,6 +112,19 @@ export class SceneArchive {
   /** The scene's animation clips and collections, or null when it has no .ANM member. */
   anm(): Promise<AnmFile | null> {
     return this.once('anm', async () => (this.member('anm') ? readAnm(await this.memberBytes('anm')) : null));
+  }
+
+  /** The room collision tree (.RMC), or null when the scene has none. */
+  roomTree(): Promise<RoomTree | null> {
+    return this.once('rmc', async () => (this.member('rmc') ? readRoomTree(await this.memberBytes('rmc')) : null));
+  }
+
+  /** The PF4 navmesh carried in the .GMS image. */
+  navmesh(): Promise<Navmesh> {
+    return this.once('pf4', async () => {
+      const blob = navmeshBlob((await this.gms()).image);
+      return blob ? readNavmesh(blob) : { graphs: [], components: [], vertices: new Float32Array(0), nodes: [], links: [], problems: ['no navmesh blob'] };
+    });
   }
 
   /** The scene's localisation database; Loader_Sequence scenes ship none. */

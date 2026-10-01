@@ -5,7 +5,9 @@ import type {
   LocLookupDTO,
   MaterialDetailDTO,
   MaterialSummaryDTO,
+  NavmeshDTO,
   NodeDetailDTO,
+  RoomBoxesDTO,
   SceneGraphDTO,
   SceneAnimationsDTO,
   SceneListItemDTO,
@@ -55,6 +57,8 @@ export const listMaterials = (scene: string) => getJson<MaterialSummaryDTO[]>(sc
 export const getMaterial = (scene: string, slot: number, signal?: AbortSignal) =>
   getJson<MaterialDetailDTO>(sceneUrl('material', scene, { slot }), signal);
 
+export const getRoomBoxes = (scene: string) => getJson<RoomBoxesDTO>(sceneUrl('rooms', scene));
+export const getNavmesh = (scene: string) => getJson<NavmeshDTO>(sceneUrl('navmesh', scene));
 export const getSkeleton = (scene: string, root: number) => getJson<SkeletonDTO>(sceneUrl('skeleton', scene, { root }));
 
 export const getSceneAnimations = (scene: string) => getJson<SceneAnimationsDTO>(sceneUrl('animations', scene));

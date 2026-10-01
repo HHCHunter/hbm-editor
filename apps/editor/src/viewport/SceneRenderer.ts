@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { SkeletonDTO, SurfaceDTO, TextureDTO } from '@hbm/protocol';
+import type { NavLinkKindDTO, NavmeshDTO, RoomBoxesDTO, SkeletonDTO, SurfaceDTO, TextureDTO } from '@hbm/protocol';
 import { drawsVariant, partHiddenReason } from '@hbm/scene';
-import { listTextures } from '../api/endpoints';
+import { getNavmesh, getRoomBoxes, listTextures } from '../api/endpoints';
 import type { PlaybackView } from '../playback/playback';
 import { effectiveFlags, meshNodeIndices, positionBounds, TRANSFORM } from '../scene/sceneModel';
 import type { CameraState, EditorState, LoadedScene } from '../state/store';
@@ -56,6 +56,13 @@ interface SkeletonLines {
 
 type ViewKey =Pick<EditorState['view'], 'W' | 'Li' | 'Tx'>;
 
+/** A box's twelve edges, as pairs of corner indices (x varies fastest, then y, then z). */
+const BOX_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+const ROOM_COLOR = 0x8c8cff;
+const LINK_COLORS: Record<NavLinkKindDTO, number> = { door: 0xff9a3c, rappel: 0x5cd65c, elevator: 0x4cc3ff };
+/** A door link joins two exits less than a unit apart, so it is drawn as a post this tall. */
+const DOOR_POST = 120;
+
 function nodeMatrix(transforms: Float32Array, index: number, out: THREE.Matrix4): THREE.Matrix4 {
   const t = transforms.subarray(index * TRANSFORM, (index + 1) * TRANSFORM);
   // Row-major rotation acting on column vectors, then the translation.
@@ -74,6 +81,11 @@ export class SceneRenderer {
   private readonly models = new THREE.Group();
   private readonly overlays = new THREE.Group();
   private readonly skeletons = new THREE.Group();
+  /** Room boxes and the navmesh, drawn on request. */
+  private readonly levelOverlays = new THREE.Group();
+  private levelOverlayGeneration = 0;
+  private roomBoxes: { scene: string; data: Promise<RoomBoxesDTO> } | null = null;
+  private navmesh: { scene: string; data: Promise<NavmeshDTO> } | null = null;
   /** The bones drawn for each posed node. */
   private skeletonLines = new Map<number, SkeletonLines>();
   private skeletonGeneration = 0;
@@ -116,7 +128,7 @@ export class SceneRenderer {
     host.appendChild(this.renderer.domElement);
 
     this.world.scale.set(1, 1, -1);
-    this.world.add(this.models, this.overlays, this.skeletons);
+    this.world.add(this.models, this.overlays, this.skeletons, this.levelOverlays);
     this.scene.add(this.world);
     this.scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x3a3630, 1.4));
     this.scene.add(this.camera);
@@ -154,6 +166,7 @@ export class SceneRenderer {
       this.frozenNodes = state.scene ? effectiveFlags(state.scene.graph.nodes, state.frozen) : new Uint8Array(0);
     }
     if (!prev || prev.sel !== state.sel || prev.hidden !== state.hidden) this.buildHighlights();
+    if (!prev || prev.view.Rm !== state.view.Rm || prev.view.Nv !== state.view.Nv || prev.scene !== state.scene) this.buildLevelOverlays();
     if (!prev || prev.sel !== state.sel || prev.hidden !== state.hidden || prev.view.Bn !== state.view.Bn || prev.scene !== state.scene) {
       this.buildSkeletons();
     }
@@ -630,6 +643,49 @@ export class SceneRenderer {
     }
   }
 
+  /** The room boxes and the navmesh, each fetched once per scene the first time it is shown. */
+  private buildLevelOverlays(): void {
+    const generation = ++this.levelOverlayGeneration;
+    for (const child of [...this.levelOverlays.children]) {
+      this.levelOverlays.remove(child);
+      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    }
+    const scene = this.loaded;
+    const state = this.state;
+    if (!scene || !state) return;
+    const current = () => generation === this.levelOverlayGeneration && this.loaded === scene;
+    const failed = (what: string) => (err: unknown) => {
+      if (current()) this.callbacks.onMessage(`The ${what} couldn't be read: ${err instanceof Error ? err.message : String(err)}`);
+    };
+
+    if (state.view.Rm) {
+      if (this.roomBoxes?.scene !== scene.id) this.roomBoxes = { scene: scene.id, data: getRoomBoxes(scene.id) };
+      this.roomBoxes.data.then((rooms) => {
+        if (!current()) return;
+        if (!rooms.boxes.length) this.callbacks.onMessage('This scene has no room boxes');
+        const positions: number[] = [];
+        for (const box of rooms.boxes) for (const k of BOX_EDGES) positions.push(box[k * 3]!, box[k * 3 + 1]!, box[k * 3 + 2]!);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        this.levelOverlays.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: ROOM_COLOR, transparent: true, opacity: 0.7 })));
+        this.needsRender = true;
+      }, failed('room boxes'));
+    }
+
+    if (state.view.Nv) {
+      if (this.navmesh?.scene !== scene.id) this.navmesh = { scene: scene.id, data: getNavmesh(scene.id) };
+      this.navmesh.data.then((nav) => {
+        if (!current()) return;
+        if (!nav.triangles.length) this.callbacks.onMessage('This scene has no navigation mesh');
+        this.levelOverlays.add(...navmeshObjects(nav));
+        this.needsRender = true;
+      }, failed('navigation mesh'));
+    }
+  }
+
   private clearSkeletons(): void {
     this.skeletonLines.clear();
     for (const child of [...this.skeletons.children]) {
@@ -815,4 +871,52 @@ export class SceneRenderer {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/**
+ * The navmesh as three objects: the walkable polygons, tinted per graph and drawn over the floor;
+ * their walls; and the action links, coloured by kind.
+ */
+function navmeshObjects(nav: NavmeshDTO): THREE.Object3D[] {
+  const colors = new Float32Array(nav.triangles.length);
+  const color = new THREE.Color();
+  nav.triangleGraphs.forEach((graph, t) => {
+    color.setHSL((graph * 0.618034) % 1, 0.65, 0.5);
+    for (let k = 0; k < 3; k++) colors.set([color.r, color.g, color.b], t * 9 + k * 3);
+  });
+  const floor = new THREE.BufferGeometry();
+  floor.setAttribute('position', new THREE.Float32BufferAttribute(nav.triangles, 3));
+  floor.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const polygons = new THREE.Mesh(
+    floor,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+  );
+
+  const wallGeometry = new THREE.BufferGeometry();
+  wallGeometry.setAttribute('position', new THREE.Float32BufferAttribute(nav.walls, 3));
+  const walls = new THREE.LineSegments(wallGeometry, new THREE.LineBasicMaterial({ color: 0xd8d8d8, transparent: true, opacity: 0.6 }));
+
+  const positions: number[] = [];
+  const linkColors: number[] = [];
+  for (const link of nav.links) {
+    const to = link.kind === 'door' ? [link.from[0]!, link.from[1]! + DOOR_POST, link.from[2]!] : link.to;
+    positions.push(...link.from, ...to);
+    color.setHex(LINK_COLORS[link.kind]);
+    linkColors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+  }
+  const linkGeometry = new THREE.BufferGeometry();
+  linkGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  linkGeometry.setAttribute('color', new THREE.Float32BufferAttribute(linkColors, 3));
+  const links = new THREE.LineSegments(linkGeometry, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
+  links.renderOrder = 1;
+  return [polygons, walls, links];
 }

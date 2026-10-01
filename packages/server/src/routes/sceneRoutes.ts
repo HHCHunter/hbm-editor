@@ -3,18 +3,25 @@ import {
   decodeText,
   decodeTexLevel,
   firstLevelWithData,
+  PF4_ACTION,
+  PF4_LINK,
   readRecordTokens,
+  roomBoxCorners,
   readSkeleton,
   scriptCreatorKey,
   textureStages,
   TEX_FLAG_CUBEMAP,
+  type Navmesh,
   type PrpToken,
   type PrpTree,
 } from '@hbm/formats';
 import type {
+  NavLinkKindDTO,
+  NavmeshDTO,
   NodeDetailDTO,
   RecordSchemaDTO,
   PropertyTokenDTO,
+  RoomBoxesDTO,
   SceneGraphDTO,
   SceneSummaryDTO,
   SkeletonDTO,
@@ -60,6 +67,45 @@ function schemaDTO({ className, bound }: RecordBinding): RecordSchemaDTO {
       ? `property ${bound.mismatch.index}: expected ${bound.mismatch.expected}, found ${bound.mismatch.found}`
       : null,
   };
+}
+
+const LINK_KINDS: Partial<Record<number, NavLinkKindDTO>> = {
+  [PF4_ACTION.DOOR]: 'door',
+  [PF4_ACTION.RAPPEL]: 'rappel',
+  [PF4_ACTION.ENTER_ELEVATOR]: 'elevator',
+  [PF4_ACTION.EXIT_ELEVATOR]: 'elevator',
+};
+
+/** Fan each convex component into triangles, collect its wall edges, and resolve action links' ends. */
+export function navmeshDTO(nav: Navmesh, nodeByRef: ReadonlyMap<number, number>): NavmeshDTO {
+  const v = nav.vertices;
+  const at = (i: number) => [v[i * 3]!, v[i * 3 + 1]!, v[i * 3 + 2]!];
+  const triangles: number[] = [];
+  const triangleGraphs: number[] = [];
+  const walls: number[] = [];
+  for (const c of nav.components) {
+    const corners = c.corners;
+    for (let k = 1; k + 1 < corners.length; k++) {
+      triangles.push(...at(corners[0]!.vertex), ...at(corners[k]!.vertex), ...at(corners[k + 1]!.vertex));
+      triangleGraphs.push(c.graph);
+    }
+    corners.forEach((corner, k) => {
+      if (corner.neighbour === -1) walls.push(...at(corner.vertex), ...at(corners[(k + 1) % corners.length]!.vertex));
+    });
+  }
+  const links: NavmeshDTO['links'] = [];
+  nav.nodes.forEach((node, n) => {
+    for (let l = node.firstLink; l >= 0 && l < node.lastLink; l++) {
+      const link = nav.links[l];
+      if (!link) continue;
+      const kind = link.type === PF4_LINK.ACTION ? LINK_KINDS[link.action] : undefined;
+      const graph = nav.graphs[link.graph];
+      const target = graph ? nav.nodes[graph.firstNode + link.node] : undefined;
+      if (!kind || !target) continue;
+      links.push({ kind, from: [...nav.nodes[n]!.position], to: [...target.position], door: link.door ? (nodeByRef.get(link.door) ?? null) : null });
+    }
+  });
+  return { graphs: nav.graphs.length, triangles, triangleGraphs, walls, links };
 }
 
 export function registerSceneRoutes(app: FastifyInstance, game: GameService): void {
@@ -189,6 +235,22 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
             }
           : null,
       };
+    });
+  });
+
+  app.get<{ Querystring: Query }>('/api/scene/rooms', async (req): Promise<RoomBoxesDTO> => {
+    const id = requireString(req.query, 'scene');
+    return game.withScene(id, async (scene) => {
+      const tree = await scene.archive.roomTree();
+      return { boxes: (tree?.rooms ?? []).filter((r) => r.halfExtents.some((e) => e > 0)).map((r) => roomBoxCorners(r).flat()) };
+    });
+  });
+
+  app.get<{ Querystring: Query }>('/api/scene/navmesh', async (req): Promise<NavmeshDTO> => {
+    const id = requireString(req.query, 'scene');
+    return game.withScene(id, async (scene) => {
+      const [nav, gms] = await Promise.all([scene.archive.navmesh(), scene.archive.gms()]);
+      return navmeshDTO(nav, new Map(gms.geoms.map((g) => [g.refId, g.index])));
     });
   });
 

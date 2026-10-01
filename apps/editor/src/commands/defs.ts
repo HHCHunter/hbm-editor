@@ -399,6 +399,8 @@ export const COMMANDS: EditorCommand[] = [
   viewFlag('view.grid', 'G', 'Grid', 'Show the ground grid'),
   viewFlag('view.markers', 'P', 'Markers', 'Show objects without a model, such as lights and cameras, as points'),
   viewFlag('view.skeletons', 'Bn', 'Skeletons', "Show every character's bones, not only the selected ones"),
+  viewFlag('view.rooms', 'Rm', 'Room Boxes', 'Show the boxes the game uses to tell which room a point is in'),
+  viewFlag('view.navmesh', 'Nv', 'Navigation Mesh', 'Show where characters can walk, coloured by area, with door, rappel and elevator links'),
   shown('collision', 'Collision Geometry', "Show the invisible shapes the game uses for collisions"),
   shown('bounds', 'Bounds and Trigger Volumes', 'Show the invisible boxes that bound objects or trigger events'),
   shown('shadow', 'Shadow Geometry', 'Show the simplified models the game uses to cast shadows'),

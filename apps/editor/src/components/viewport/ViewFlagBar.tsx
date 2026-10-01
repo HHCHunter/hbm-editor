@@ -35,6 +35,8 @@ export function ViewFlagBar() {
           'view.grid',
           'view.markers',
           'view.skeletons',
+          'view.rooms',
+          'view.navmesh',
           { submenu: 'Hidden Geometry', items: ['view.show.collision', 'view.show.bounds', 'view.show.shadow', 'view.show.helper', 'view.show.placeholder'] },
         ]}
       >

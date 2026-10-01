@@ -124,6 +124,29 @@ export interface BoneDTO {
   local: number[];
 }
 
+// ---------------------------------------------------------------- level overlays
+
+/** The scene's room boxes (.RMC), in engine coordinates. */
+export interface RoomBoxesDTO {
+  /** Eight corners per box, x varying fastest, then y, then z: 24 numbers each. */
+  boxes: number[][];
+}
+
+export type NavLinkKindDTO = 'door' | 'rappel' | 'elevator';
+
+/** The PF4 navmesh carried in the .GMS, ready to draw, in engine coordinates. */
+export interface NavmeshDTO {
+  graphs: number;
+  /** Walkable polygons as triangles: nine numbers each. */
+  triangles: number[];
+  /** The graph each triangle belongs to. */
+  triangleGraphs: number[];
+  /** Edges with nothing walkable beyond them: six numbers each. */
+  walls: number[];
+  /** Links that need an action. Seams, which join graphs edge to edge, are left out. */
+  links: { kind: NavLinkKindDTO; from: number[]; to: number[]; door: number | null }[];
+}
+
 export interface SkeletonDTO {
   root: number;
   bones: BoneDTO[];

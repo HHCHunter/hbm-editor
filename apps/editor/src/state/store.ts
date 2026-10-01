@@ -12,6 +12,8 @@ export const VIEW_FLAG_TITLES = {
   F: 'Fog',
   G: 'Grid',
   Bn: 'Skeletons',
+  Rm: 'Room Boxes',
+  Nv: 'Navigation Mesh',
 } as const;
 export type ViewFlag = keyof typeof VIEW_FLAG_TITLES;
 export const VIEW_FLAGS = Object.keys(VIEW_FLAG_TITLES) as ViewFlag[];
@@ -121,7 +123,7 @@ export function initialEditorState(): EditorState {
     frozen: {},
     expanded: {},
     cam: { ...DEFAULT_CAMERA },
-    view: { W: false, P: false, Li: true, Tx: true, F: false, G: true, Bn: false },
+    view: { W: false, P: false, Li: true, Tx: true, F: false, G: true, Bn: false, Rm: false, Nv: false },
     filters: { lod: 0, show: { collision: false, bounds: false, shadow: false, placeholder: false, helper: false } },
     selMode: 'Geom',
     sorting: 'None',
