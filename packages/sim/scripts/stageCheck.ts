@@ -14,6 +14,7 @@ import { readGoldenTrace, type TraceAnimStage } from './goldenTrace';
 // stage is checked on the engine's own inputs:
 //   StateFit:        state (stage 1) → local bones, against stage 2
 //   ModelSpaceBones: local bones (stage 2) → model space, against stage 3
+//   LookAt and Bank: what they changed, stage 1 against stage 4 (AnimateState's output)
 //
 //   pnpm --filter @hbm/sim exec tsx scripts/stageCheck.ts --trace <file.bin> [--frames 200]
 
@@ -187,8 +188,34 @@ for (const { frame, rig, stages } of [...groups.values()].sort((a, b) => a.frame
   }
 }
 
+// LookAt and Bank edit the state between AnimateState (stage 4) and StateFit (stage 1), and only on
+// rigs of more than 70 bones. In the M02 captures only q2 and q3 (neck and head) move.
+{
+  const moved = new Map<string, number>();
+  let differing = 0;
+  let checked = 0;
+  for (const group of groups.values()) {
+    const before = group.stages.get(4);
+    const after = group.stages.get(1);
+    if (!before || !after) continue;
+    checked++;
+    let any = false;
+    for (let i = 0; i < STATE_FLOATS; i++) {
+      if (Math.abs(view(before).getFloat32(i * 4, true) - view(after).getFloat32(i * 4, true)) <= 1e-6) continue;
+      const channel = i < 40 ? `q${i >> 2}` : `f${i - 40}`;
+      moved.set(channel, (moved.get(channel) ?? 0) + 1);
+      any = true;
+    }
+    if (any) differing++;
+  }
+  if (checked) {
+    console.log(`LookAt/Bank: ${differing} of ${checked} model-frames changed the state; channels: ${[...moved].map(([c, n]) => `${c}×${n}`).join(' ') || 'none'}`);
+  }
+}
+
 // With the scene, also decode the clip the trace says was playing and compare that with the state
-// the engine fed to StateFit (they agree once the cross-fade from the previous clip has ended).
+// AnimateState produced (stage 4), which LookAt and Bank haven't touched yet; they agree once the
+// cross-fade from the previous clip has ended. Without stage 4, stage 1 stands in.
 if (values.scene) {
   const gameDir = resolveGameDir(values.game ?? process.env.HBM_GAME_DIR);
   const source = await openFileSource(path.join(gameDir!, 'Scenes', `${values.scene}.ZIP`));
@@ -212,7 +239,7 @@ if (values.scene) {
   for (const model of trace.animModels) {
     // The trace holds every drawn character, so only the models the stages were recorded for.
     const group = groups.get(`${model.frame}:${model.model}`);
-    const want = group?.stages.get(1);
+    const want = group?.stages.get(4) ?? group?.stages.get(1);
     if (!group || !want || model.slots.length === 0) continue;
     // The one playing slot: a play mode other than "stop".
     const slot = model.slots.find((s) => (s.mode & 7) !== 0 && s.headerIndex >= 0);
@@ -230,7 +257,7 @@ if (values.scene) {
     if (frameWorst < 1e-3) close++;
     compared++;
   }
-  console.log(`\nDePackState against the engine's StateFit input: ${compared} frames, ${close} within 1e-3`);
+  console.log(`\nDePackState against the engine's AnimateState output: ${compared} frames, ${close} within 1e-3`);
   console.log(`  worst relative difference ${worstState.value.toExponential(2)} (${worstState.where}); the engine cross-fades between clips, which this doesn't`);
   console.log(`  over the single-clip window (frames 90..259): ${worstSteady.value.toExponential(2)} (${worstSteady.where})`);
   console.log(`  clips seen: ${[...byName].map(([n, c]) => `${n.replace(/^anim:/, '')}×${c}`).join(', ')}`);
