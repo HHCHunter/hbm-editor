@@ -190,15 +190,21 @@ export class Pose {
   }
 
   /**
-   * Header::DePackPose then Model::PoseRotationAndTranslation: decode the clip's facial-pose
-   * weights at `t` (in frames) and apply them to the bones. The driver runs this after the clip
-   * streams and before ModelSpaceBones. Returns false when the clip carries no pose stream or the
-   * model has no pose tables.
+   * Header::DePackPose: decode the clip's facial-pose weights at `t` (in frames). Returns false when
+   * the clip carries no pose stream or the model has no pose tables.
    */
-  applyPose(anm: Uint8Array, clip: PoseClip, t: number): boolean {
-    if (!this.poses || !depackPose(anm, clip, t, this.poses, this.poseWeights)) return false;
+  decodePose(anm: Uint8Array, clip: PoseClip, t: number): boolean {
+    return this.poses !== null && depackPose(anm, clip, t, this.poses, this.poseWeights);
+  }
+
+  /**
+   * Model::PoseRotationAndTranslation: apply the pose weights to the bones, whatever set them (a
+   * clip, a blink or nothing but the decay). The driver runs this after the clip streams and before
+   * ModelSpaceBones, and only for a rig of more than 60 bones.
+   */
+  applyPoseWeights(): void {
+    if (!this.poses || this.bones.length <= 60) return;
     poseRotationAndTranslation(this.poses, this.poseWeights, this.records, this.bones.length);
-    return true;
   }
 
   /** Model::ModelSpaceBones 0x0018BBC0: bone 0 at the origin, the pelvis as is, the rest down the tree. */

@@ -65,7 +65,7 @@ function PreviewControls({ clip, data }: { clip: AnimationClipDTO; data: SceneAn
       ) : (
         <Button
           aria-disabled={problem ? true : undefined}
-          onClick={() => void (problem ? useEditor.getState().status(problem) : startClipPreview(clip, selected!, data.boneNames, data.clips))}
+          onClick={() => void (problem ? useEditor.getState().status(problem) : startClipPreview(clip, selected!, data.boneNames, data.clips, data.poseNames))}
         >
           Play on Selection
         </Button>

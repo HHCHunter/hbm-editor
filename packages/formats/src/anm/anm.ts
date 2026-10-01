@@ -57,6 +57,11 @@ export interface AnmClip {
   quatData: number | null;
   groundData: number | null;
   poseData: number | null;
+  /**
+   * Header +0x20 isn't −1. AnimateState then marks the model face-animated (m_FaceAnimated), which
+   * stops blinking, even for the 75 clips whose mask lacks 0x20 and so never decode the stream.
+   */
+  hasPoseOffset: boolean;
 }
 
 export interface AnmFile {
@@ -182,6 +187,7 @@ export function readAnm(bytes: Uint8Array): AnmFile {
       quatData: mask & CLIP_QUATS ? stream(quatOffset) : null,
       groundData: stream(groundOffset),
       poseData: mask & CLIP_POSE ? stream(poseOffset) : null,
+      hasPoseOffset: poseOffset !== -1,
     });
   }
   return { root, collections, boneNames, poseNames, clips, dataEnd: boneNamesAt, problems };

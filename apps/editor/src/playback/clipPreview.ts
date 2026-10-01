@@ -1,5 +1,5 @@
 import type { AnimationClipDTO } from '@hbm/protocol';
-import { Pose, STATE_GROUPS, blendOutPoseWeights } from '@hbm/sim';
+import { BLINK_POSE_NAME, Blink, EngineRandom, NO_POSE_ID, Pose, STATE_GROUPS, blendOutPoseWeights } from '@hbm/sim';
 import { getClipStream, getSkeleton } from '../api/endpoints';
 import { useEditor } from '../state/store';
 
@@ -30,6 +30,8 @@ interface Preview {
   /** The clip under a partial one: its own human state and frame, advancing at the same rate. */
   base: { clip: AnimationClipDTO; state: Uint8Array; frame: number } | null;
   pose: Pose;
+  /** An NPC's blink timer, with the pose id of B_Blink and the random stream that spaces blinks. */
+  blink: { timer: Blink; id: number; random: EngineRandom } | null;
   skins: Float32Array;
   frame: number;
 }
@@ -112,8 +114,8 @@ export function previewProblem(clip: AnimationClipDTO | null, node: number | nul
 }
 
 /**
- * The driver's order: the human state fits the body, the clip's own rotations overwrite bones, then
- * the facial poses edit the FA_* bones on top.
+ * The driver's order: the human state fits the body, the clip's own rotations overwrite bones, an
+ * NPC blinks unless a face clip is playing, then the facial poses edit the FA_* bones on top.
  */
 function poseAt(p: Preview, seconds: number): void {
   p.pose.reset();
@@ -122,7 +124,14 @@ function poseAt(p: Preview, seconds: number): void {
   if (p.base) p.pose.applyState(p.base.state, { ...p.base.clip, stateData: 0 }, p.base.frame);
   if (p.state) p.pose.applyState(p.state, { ...p.clip, stateData: 0 }, p.frame);
   if (p.quats) p.pose.applyQuats(p.quats, { ...p.clip, quatData: 0 }, p.frame);
-  if (p.poses) p.pose.applyPose(p.poses, { ...p.clip, poseData: 0 }, p.frame);
+  if (p.poses) p.pose.decodePose(p.poses, { ...p.clip, poseData: 0 }, p.frame);
+  if (p.blink && p.pose.poses) {
+    // AnimateState marks the model face-animated for a human-state clip with a pose stream, on a rig
+    // of 50 bones or more.
+    const faceAnimated = p.pose.bones.length >= 50 && [p.clip, p.base?.clip].some((c) => c && c.mask & 0x4 && c.hasPoseOffset);
+    p.blink.timer.update(p.pose.poseWeights, p.pose.poses.idToPos, p.blink.id, seconds, p.blink.random, faceAnimated);
+  }
+  p.pose.applyPoseWeights();
   p.pose.modelSpace();
   for (let i = 0; i < p.pose.bones.length; i++) p.pose.skin(i, p.skins, i * 12);
   emit(p.node, p.skins);
@@ -146,6 +155,7 @@ export async function startClipPreview(
   node: number,
   animBoneNames: readonly string[],
   clips: readonly AnimationClipDTO[] = [],
+  poseNames: readonly string[] = [],
 ): Promise<void> {
   const scene = useEditor.getState().scene;
   const problem = previewProblem(clip, node);
@@ -186,7 +196,13 @@ export async function startClipPreview(
         : null,
     );
     const base = baseClip && baseState ? { clip: baseClip, state: baseState, frame: 0 } : null;
-    preview = { sceneId: scene.id, node, clip, quats, state, poses, base, pose, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
+    // Only ZHM3Actor, the NPC class, blinks; nothing derives from it.
+    const blinkId = poseNames.indexOf(BLINK_POSE_NAME);
+    const blink =
+      scene.graph.nodes[node]!.className === 'ZHM3Actor' && pose.poses
+        ? { timer: new Blink(), id: blinkId < 0 ? NO_POSE_ID : blinkId, random: new EngineRandom() }
+        : null;
+    preview = { sceneId: scene.id, node, clip, quats, state, poses, base, pose, blink, skins: new Float32Array(skeleton.bones.length * 12), frame: 0 };
     setState({ node, clip: clip.index });
     const groups = STATE_GROUPS.filter((g) => clip.states & g.bit);
     const partial = groups.length && groups.length < STATE_GROUPS.length;

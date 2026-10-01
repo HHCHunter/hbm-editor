@@ -320,6 +320,8 @@ export interface AnimationClipDTO {
   mask: number;
   states: number;
   blendFrames: number;
+  /** The header names a pose stream, so the clip counts as a face clip and stops blinking. */
+  hasPoseOffset: boolean;
   /** Ids into `boneNames`; 0x38 is the root track. */
   boneIds: number[];
 }

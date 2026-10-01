@@ -10,6 +10,7 @@ const clip = (index: number, name: string, states: number, mask = 0x4): Animatio
   fps: 25,
   mask,
   blendFrames: 0,
+  hasPoseOffset: false,
   boneIds: [],
 });
 

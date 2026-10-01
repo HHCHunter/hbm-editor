@@ -32,7 +32,7 @@ export function registerAnimationRoutes(app: FastifyInstance, game: GameService)
         collections: anm.collections.map((name) => ({ name, users: users.get(name) ?? [] })),
         boneNames: anm.boneNames,
         poseNames: anm.poseNames,
-        clips: anm.clips.map(({ index, name, frames, fps, mask, states, blendFrames, boneIds }) => ({
+        clips: anm.clips.map(({ index, name, frames, fps, mask, states, blendFrames, hasPoseOffset, boneIds }) => ({
           index,
           name,
           frames,
@@ -40,6 +40,7 @@ export function registerAnimationRoutes(app: FastifyInstance, game: GameService)
           mask,
           states,
           blendFrames,
+          hasPoseOffset,
           boneIds,
         })),
         problems: anm.problems,
