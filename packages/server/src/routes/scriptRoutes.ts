@@ -35,7 +35,9 @@ export function registerScriptRoutes(app: FastifyInstance, game: GameService): v
     });
 
     const mission = module ? await game.missionScripts(module) : null;
-    const byKey = new Map((mission?.creators ?? []).map((c) => [c.name.toLowerCase(), c]));
+    // FindScript takes the first creator with a matching name.
+    const byKey = new Map<string, { name: string }>();
+    for (const c of mission?.creators ?? []) if (!byKey.has(c.name.toLowerCase())) byKey.set(c.name.toLowerCase(), c);
     const users: ScriptUserDTO[] = requests.map((r) => ({ ...r, creator: byKey.get(scriptCreatorKey(r.scriptName))?.name ?? null }));
 
     const usersOf = new Map<string, number[]>();
@@ -44,7 +46,7 @@ export function registerScriptRoutes(app: FastifyInstance, game: GameService): v
     const creators: ScriptCreatorDTO[] = (mission?.creators ?? []).map((c) => {
       const bases: string[] = [];
       for (let b = c.base; b && !bases.includes(b) && bases.length < 16; b = byName.get(b)?.base ?? null) bases.push(b);
-      return { name: c.name, bases, size: c.size, users: usersOf.get(c.name) ?? [] };
+      return { name: c.name, bases, scriptVarSize: c.scriptVarSize, stateVarSize: c.stateVarSize, users: usersOf.get(c.name) ?? [] };
     });
 
     return { module, dll: mission?.dll ?? null, creators, users };

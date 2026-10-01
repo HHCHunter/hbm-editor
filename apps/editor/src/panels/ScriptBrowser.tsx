@@ -20,8 +20,10 @@ function ScriptDetail({ creator }: { creator: ScriptCreatorDTO }) {
       <dl className="kv">
         <dt>Base classes</dt>
         <dd>{creator.bases.length ? creator.bases.join(' → ') : 'None'}</dd>
-        <dt>Instance size</dt>
-        <dd>{creator.size} bytes</dd>
+        <dt>Script variables</dt>
+        <dd>{creator.scriptVarSize} bytes</dd>
+        <dt>State variables</dt>
+        <dd>{creator.stateVarSize} bytes</dd>
         <dt>Used by</dt>
         <dd>{creator.users.length} object(s)</dd>
       </dl>

@@ -345,8 +345,9 @@ export interface ScriptCreatorDTO {
   name: string;
   /** Base classes, nearest first. */
   bases: string[];
-  /** Instance size in bytes. */
-  size: number;
+  /** Bytes of script variables and of state variables, the two blocks each instance allocates. */
+  scriptVarSize: number;
+  stateVarSize: number;
   /** Scene objects whose ScriptC asks for this script. */
   users: number[];
 }
