@@ -7,6 +7,8 @@ import type { HumanState } from './stateFit';
 // group's remaining fade time.
 
 const f = Math.fround;
+/** animation.cpp's file-scope `PI`, a float: the wrap tests compare against it, not the double. */
+const PI = f(Math.PI);
 const TWO_PI = f(2 * Math.PI);
 
 /** ZStateBlending: a group's `{MagicNr, blend}` pair. Constructed {-1, 0} (0x00189690). */
@@ -35,11 +37,11 @@ export const STATE_GROUP_CHANNELS: { quats: number[]; firstFloat: number; floats
 
 /**
  * m_DataInfo (0x009AC798), written by ZHumanState::SetCompressionRatio 0x00189DB0: every float
- * starts eAngle, then floats 0-8, 11-13, 16-18, 20 and 21 become type 2. Only the eAngle ones wrap.
+ * starts eAngle, then floats 0-8, 11-13, 16-18 and 20-22 become type 2. Only the eAngle ones wrap.
  */
 const ANGLE_FLOAT = (() => {
   const angle = new Uint8Array(64).fill(1);
-  for (const k of [...Array.from({ length: 9 }, (_, i) => i), 11, 12, 13, 16, 17, 18, 20, 21]) angle[k] = 0;
+  for (const k of [...Array.from({ length: 9 }, (_, i) => i), 11, 12, 13, 16, 17, 18, 20, 21, 22]) angle[k] = 0;
   return angle;
 })();
 
@@ -52,7 +54,7 @@ const length3 = (s: ArrayLike<number>, at: number) => Math.sqrt(s[at]! * s[at]! 
  *
  * `a` is not the position within the fade but the fraction of what is left that this frame closes,
  * `25·dt / T`. Two copy conditions the retail capture never takes are still implemented, and
- * `s_NoBlend` (VA 0x009AC99C, bss that nothing writes) is left out.
+ * `g_AnimNoBlend` (VA 0x009AC99C, bss that nothing writes) is left out.
  */
 export function blendHumanState(
   mask: number,
@@ -107,11 +109,11 @@ export function blendHumanState(
       const i = firstFloat + k;
       let d = dst[float(i)]!;
       let s = src[float(i)]!;
-      if (ANGLE_FLOAT[i] && Math.abs(s - d) > Math.PI) {
+      if (ANGLE_FLOAT[i] && Math.abs(s - d) > PI) {
         if (d < 0) d = f(d + TWO_PI);
         else s = f(s + TWO_PI);
         let r = f(f(d * w) + f(s * a));
-        if (r > Math.PI) r = f(r - TWO_PI);
+        if (r > PI) r = f(r - TWO_PI);
         dst[float(i)] = r;
       } else {
         dst[float(i)] = f(f(a * s) + f(w * d));

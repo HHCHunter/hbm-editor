@@ -39,7 +39,7 @@ function classChain(registry: ClassRegistry | null, className: string | null): s
 }
 
 /**
- * ZPrimControlWintel::GetVertAnimInfo 0x000872F0 (prim manager vt[53], decoded from the exe): an
+ * ZPrimControlWintel::GetPrimVertAnim 0x000872F0 (prim manager vt[53], byte-matched): an
  * object header flagged as vertex-animated (property bit 2) gives the first mesh object's key
  * start, step and count. A count of 1 is still "animated"; ZVertAnim then does nothing.
  */

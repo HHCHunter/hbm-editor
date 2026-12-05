@@ -80,7 +80,10 @@ export class RunMatPosAnim {
     return key;
   }
 
-  /** 0x00039940: the key at or before the sample, blended linearly towards the next. */
+  /**
+   * 0x00039940: the key at or before the sample, blended linearly towards the next. The fraction
+   * stays on the x87 stack in the matched DepackV3, so unlike DepackQ4's it isn't rounded to a float.
+   */
   private position(key: number, out: number[]): void {
     const keys = this.keys!;
     const i = ftol(key);
@@ -91,7 +94,7 @@ export class RunMatPosAnim {
     if (i >= keys.samples - 1) return;
     const to = keys.positionSampleOfKey[k + 1];
     if (to === undefined) return;
-    const t = f((key - from) / (to - from));
+    const t = (key - from) / (to - from);
     if (t === 0) return;
     for (let c = 0; c < 3; c++) out[c] = f((p[(k + 1) * 3 + c]! - out[c]!) * t + out[c]!);
   }

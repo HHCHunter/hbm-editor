@@ -47,13 +47,15 @@ export class SceneClock {
 
   /**
    * Advance by a wall-clock frame time, as ZSysInterfaceWintel::StepTime 0x00051640 does
-   * (determinism.md, "Game clock"): clamp to 1 s, smooth as 0.3 × dt + 0.7 × the previous value
-   * (seeded with dt), cap at 0.1 s, then scale by the multiplier. The game seconds accumulate the
-   * double; +0x3C keeps it as a float.
+   * (determinism.md, "Game clock"): clamp to 1 s, smooth as 0.3 × dt + 0.7 × the previous value,
+   * cap at 0.1 s, then scale by the multiplier. The game seconds accumulate the double; +0x3C keeps
+   * it as a float. An unset smoothed value is seeded with dt and then still blended, as the matched
+   * StepTime does: in doubles 0.3 × dt + 0.7 × dt is not always dt.
    */
   advance(realSeconds: number): void {
     const dt = Math.min(Math.max(realSeconds, 0), 1);
-    this.smoothed = this.smoothed === 0 ? dt : 0.3 * dt + 0.7 * this.smoothed;
+    if (this.smoothed === 0) this.smoothed = dt;
+    this.smoothed = 0.3 * dt + 0.7 * this.smoothed;
     const gameDelta = Math.min(this.smoothed, 0.1) * this.timeMultiplier;
     this.gameDelta = f32(gameDelta);
     this.gameSeconds += gameDelta;
@@ -69,10 +71,9 @@ export class SceneClock {
     this.delta = ticksToSeconds(this.ticks - this.previous);
   }
 
-  /** ZSysInterfaceWintel::ClearTime 0x000519B0, which keeps the scene delta (+0x50). */
+  /** ZSysInterfaceWintel::ClearTime 0x000519B0, which keeps the scene delta (+0x50) and the game delta (+0x3C). */
   reset(): void {
     this.ticks = this.previous = 0;
-    this.gameDelta = 0;
     this.gameSeconds = this.smoothed = this.pauseOffset = 0;
   }
 }

@@ -87,4 +87,16 @@ describe('ZHumanState::Blend', () => {
     // Halfway across the wrap, not through zero.
     expect(Math.abs(dst[40 + 9]!)).toBeGreaterThan(3.1);
   });
+
+  it('does not wrap a gap of exactly the float pi, which the engine compares against', () => {
+    const dst = state(0);
+    const src = state(0);
+    const halfPi = Math.fround(Math.PI / 2);
+    dst[40 + 9] = halfPi;
+    src[40 + 9] = -halfPi; // the gap is Math.fround(Math.PI), a little more than Math.PI
+    const blending = stateBlending();
+    blending[3] = { magic: 7, time: 2 };
+    blendHumanState(0x8, dst, src, blending, blending.map(() => ({ magic: 7, time: 2 })), 0.04);
+    expect(Math.abs(dst[40 + 9]!)).toBeLessThan(halfPi);
+  });
 });

@@ -38,12 +38,21 @@ export const POSE_BLEND_OUT_RATE = 5;
 
 /**
  * Model::BlendOutPoseWeights 0x0018E0A0: every weight is pulled toward 0 by `dt · rate` and
- * clamped there, so a pose nobody refreshes fades out. The driver runs this before AnimateState,
+ * clamped there, from either side, so a pose nobody refreshes fades out. The driver runs this before AnimateState,
  * so a stream that stops carrying a channel lets it decay rather than freezing it.
  */
 export function blendOutPoseWeights(weights: Float32Array, dt: number, rate = POSE_BLEND_OUT_RATE): void {
   const step = f(dt * rate);
-  for (let i = 0; i < weights.length; i++) weights[i] = Math.max(0, f(weights[i]! - step));
+  for (let i = 0; i < weights.length; i++) {
+    const w = weights[i]!;
+    if (w > 0) {
+      const v = f(w - step);
+      weights[i] = v < 0 ? 0 : v;
+    } else if (w < 0) {
+      const v = f(step + w);
+      weights[i] = v > 0 ? 0 : v;
+    }
+  }
 }
 
 /**
@@ -66,7 +75,7 @@ export function poseRotationAndTranslation(poses: PoseTable, weights: Float32Arr
       for (let c = 0; c < 3; c++) bones[at + 9 + c] = f(bones[at + 9 + c]! + f(key.trans[c]! * w2));
       if (key.angle === 0) continue;
       const h = f(w2 * key.angle);
-      const s = Math.sin(h);
+      const s = f(Math.sin(h)); // CosSin stores the sine as a float
       const q: [number, number, number, number] = [f(s * key.axis[0]!), f(s * key.axis[1]!), f(s * key.axis[2]!), f(Math.cos(h))];
       const out = qmul(bones.subarray(at, at + 4), q);
       for (let c = 0; c < 4; c++) bones[at + c] = out[c]!;

@@ -21,10 +21,22 @@ import {
 import { RECORD } from './pose';
 
 // Model::StateFit 0x0018E150: the human state (10 quaternions and 64 floats) becomes local bone
-// rotations and positions. Ported from the recompilation's parked draft, which is semantically
-// exact against retail on 3,000 rigs; animation-runtime.md, "Human state and StateFit".
+// rotations and positions. Checked against the recompilation's draft, which compiles to retail's
+// exact bytes once its asserts are spelled `__asm int 3` (docs/attempts/animation_int3_asserts.cpp);
+// animation-runtime.md, "Human state and StateFit". Its literals are floats, so they are here too.
 
 const f = Math.fround;
+const fromBits = (bits: number) => new Float32Array(new Uint32Array([bits]).buffer)[0]!;
+
+const PI = f(Math.PI);
+const TWO_PI = f(2 * Math.PI);
+const SPINE_SHARE = f(0.3);
+const ONE_THIRD = f(0.33333334);
+const TWO_THIRDS = f(0.6666667);
+const QUARTER_PI = f(0.78539819);
+const HALF_PI = f(1.5707964);
+const TWIST_SHARE = f(-0.16);
+const RES_SQRT_2 = f(0.70710678);
 
 /** Bone ids, per arm, of the clavicle, hand, upper arm and lower arm (StateFit's static tables). */
 const CLAVICLE = [14, 20];
@@ -33,10 +45,10 @@ const UPPER_ARM = [15, 21];
 const LOWER_ARM = [16, 22];
 const TWIST0 = [18, 24];
 const TWIST1 = [19, 25];
-/** neutraldir[2] at 0x007FEB7C. */
+/** neutraldir[2] at 0x007FEB7C, from retail's bit patterns. */
 const NEUTRAL_DIR: Quat[] = [
-  [0.52651721, 0.85016382, 0.00063424, -0.00086112],
-  [-0.52651721, 0.85016382, 0.00063424, 0.00086112],
+  [fromBits(0x3f06c9d5), fromBits(0x3f59a456), fromBits(0x3a264332), fromBits(0xba61bce2)],
+  [fromBits(0xbf06c9d5), fromBits(0x3f59a456), fromBits(0x3a264332), fromBits(0x3a61bce2)],
 ];
 const GROUND_ID = 56;
 
@@ -130,12 +142,12 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
     const t0 = f(l0 / total);
     const t1 = f((l0 + l1) / total);
     const p1 = posAt(spine2);
-    const d1 = vscale(qtran(quatAt(spine2), [f(total), 0, 0]), 0.3);
+    const d1 = vscale(qtran(quatAt(spine2), [f(total), 0, 0]), SPINE_SHARE);
     const s0 = vaddScaled(p1, d1, t0 - 1);
-    s0[0] = f(s0[0] + (1 - t0) * total * 0.3);
+    s0[0] = f(s0[0] + (1 - t0) * total * SPINE_SHARE);
     setPos(spine0, vscale(s0, t0));
     const s1 = vaddScaled(p1, d1, t1 - 1);
-    s1[0] = f(s1[0] + (1 - t1) * total * 0.3);
+    s1[0] = f(s1[0] + (1 - t1) * total * SPINE_SHARE);
     setPos(spine1, vscale(s1, t1));
     setPos(spine2, p1);
   }
@@ -145,8 +157,8 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
     const angle = f(Math.acos(q[3]));
     const sin = f(Math.sin(angle));
     const axis: Vec3 = sin !== 0 ? vscale(q, f(1 / sin)) : [q[0], q[1], q[2]];
-    const v0 = f(angle * 0.33333334);
-    const v1 = f(angle * 0.6666667);
+    const v0 = f(angle * ONE_THIRD);
+    const v1 = f(angle * TWO_THIRDS);
     const a0 = vscale(axis, f(Math.sin(v0)));
     const a1 = vscale(axis, f(Math.sin(v1)));
     setQuat(spine0, [a0[0], a0[1], a0[2], f(Math.cos(v0))]);
@@ -188,7 +200,7 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
     setQuat(lower, lowerQuat);
     setQuat(upper, qmul(rot, upperQuat));
     setQuat(ankle, stateQuat(leg + 4));
-    const v = f(float(4) * -0.5 - 0.78539819);
+    const v = f(float(4) * -0.5 - QUARTER_PI);
     setQuat(toe, [0, f(Math.sin(v)), 0, f(Math.cos(v))]);
     at += 5;
   }
@@ -230,10 +242,10 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
     const sqrlength = [vdist2(upperPos, hand), vlen2(angelPos(rig, lowerArm)), vlen2(angelPos(rig, handBone))].map(f);
     const length = sqrlength.map((x) => f(Math.sqrt(x)));
     let joint0 = vsub(hand, upperPos);
-    let v = f(float(3) + 1.5707964);
+    let v = f(float(3) + HALF_PI);
     if (arm === 1) v = -v;
-    if (v < -3.1415927) v = f(v + 6.2831855);
-    else if (v > 3.1415927) v = f(v - 6.2831855);
+    if (v < -PI) v = f(v + TWO_PI);
+    else if (v > PI) v = f(v - TWO_PI);
     joint0 = qtran(qneg(clavicleWorld), joint0);
     const [upperQuat, lowerQuat] = positionJointQuat(v, joint0, length, sqrlength);
     setQuat(upperArm, upperQuat);
@@ -244,15 +256,15 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
     {
       const twist0 = id(TWIST0[arm]!);
       const twist1 = id(TWIST1[arm]!);
-      const base: Quat = [arm === 1 ? -0.70710677 : 0.70710677, 0, 0, 0.70710677];
+      const base: Quat = [arm === 1 ? -RES_SQRT_2 : RES_SQRT_2, 0, 0, RES_SQRT_2];
       const handQuat = quatAt(handBone);
       const dir = qtran(handQuat, [1, 0, 0]);
       const base2 = qneg(dir[0] > -1 ? minTransformQuat(dir) : ([0, 0, 0, 1] as Quat));
       const tmp = qmul(qmul(base2, handQuat), qneg(base));
       const dir2 = qtran(tmp, [0, 1, 0]);
       let angle = f(getAngle(dir2[1], dir2[2]));
-      if (angle > 3.1415927) angle = f(angle - 6.2831855);
-      angle = f(angle * -0.16);
+      if (angle > PI) angle = f(angle - TWO_PI);
+      angle = f(angle * TWIST_SHARE);
       if (twist0 < rig.boneCount) {
         const twist: Quat = [f(-Math.sin(angle)), 0, 0, f(Math.cos(angle))];
         setQuat(twist0, twist);
@@ -302,7 +314,7 @@ function qpulLocal(a: Quat, b: Quat, t: number): Quat {
     d = -d;
   }
   const K = f(Math.SQRT1_2);
-  for (let n = 3; d < 0.9 && n > 0; n--) {
+  for (let n = 3; d < f(0.9) && n > 0; n--) {
     const e = 1 + d;
     const s = K / Math.sqrt(e);
     const mid = q0.map((v, i) => f((q1[i]! + v) * s)) as Quat;

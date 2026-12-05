@@ -2,7 +2,7 @@ import { f32At, i32At, u32At } from '../binary/bytes';
 
 // Per-geom chunk data: a GMS record's raw-data offset (+0x20) points into the scene's .BUF at a
 // CHUNKFILE tree, which the engine parks on the geom and controllers query by type
-// (ZGEOM::GetChunkData 0x000E7FD0 → CHUNKFILE::GetChunkData 0x00038A70, decoded from the exe).
+// (ZGEOM::GetChunkData 0x000E7FD0 → CHUNKFILE::FindChild 0x00038A70, both byte-matched).
 //
 //   CHUNKFILE  +0x00 u32 type (a FourCC read as a little-endian u32, e.g. 'KEYS' = 0x4B455953)
 //              +0x04 u32 flags: bit 31 has children, bit 30 extended child table,

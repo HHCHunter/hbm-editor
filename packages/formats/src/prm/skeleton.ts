@@ -2,14 +2,14 @@ import { f32At, u16At, u32At, u8At } from '../binary/bytes';
 import { decodeText } from '../binary/text';
 import { PRIM_TYPE, type PrmFile } from './prm';
 
-// A model root's skeleton (prm.md, "Skinning"). ZPrimControlWintel::GetBonesNr (0x0006DA00) finds it:
+// A model root's skeleton (prm.md, "Skinning"). ZPrimControlBase::GetPrimPropertyBones (0x0006DA00) finds it:
 // the root must be lType 7 with lPropertyFlags bit 0, lPropertyData is a descriptor of four u32s, and
 // slot 1 of that is the BoneDeclHeader, itself descriptor indices:
 //   +0x00 nBones  +0x04 SBoneDefinition[]  +0x08 global bind 3x4[]  +0x0C parent-relative 3x4[]
 //   +0x18 local bone quaternions (the animation runtime's angel pose)
 //   +0x20 EBoneID -> index  +0x24 index -> EBoneID (what Model::Init 0x00190AD0 reads)
 //   +0x2C lBonePoseHeader, the facial-pose tables (m_Poses)
-// The byte-matched getters (zprimcontrolwintel.cpp) read the same slots. An SBoneDefinition is
+// ZPrimControlWintel's byte-matched getters read the same slots through it. An SBoneDefinition is
 //   +0x00 V3 Center  +0x0C lPrevBoneNr (0xFFFFFFFF for the root)  +0x10 V3 Size  +0x1C char Name[34]
 //   +0x3E u8 Id  +0x3F u8 BodyPart
 

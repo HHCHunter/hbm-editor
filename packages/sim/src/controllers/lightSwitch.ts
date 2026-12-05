@@ -33,8 +33,8 @@ function addOnce(list: SimNode[], node: SimNode): void {
  * one group are friends, and the first to initialise becomes the parent that owns every list.
  *
  * Sources: ctor 0x001D0F50, AddOnGeoms/AddOffGeoms 0x001D14D0/0x001D1590, Init2 0x001D1980, the
- * room gather 0x001D10E0 and Command 0x001D28B0 decoded from the exe; Init 0x001D1700 matched;
- * PostInit 0x001D2150 and FrameUpdate 0x001D2320 parked (register allocation only).
+ * room gather 0x001D10E0 and Command 0x001D28B0 decoded from the exe; Init 0x001D1700, PostInit
+ * 0x001D2150 and FrameUpdate 0x001D2320 byte-matched.
  * Room light states, the switch sound, the ToggleLight action and the level controller's
  * notification aren't simulated.
  * Fields: m_AffectedRooms +0x34, m_bInitiallyOn +0x50, m_OnGeoms +0x54, m_OffGeoms +0x70.

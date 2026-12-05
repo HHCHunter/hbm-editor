@@ -72,12 +72,25 @@ describe('clock', () => {
 
   it('smooths the frame time and caps it at 0.1 s', () => {
     const clock = new SceneClock();
+    // StepTime seeds the smoothed value with dt and then still blends it.
+    const first = 0.3 * 0.05 + 0.7 * 0.05;
     clock.advance(0.05);
-    expect(clock.gameDelta).toBe(Math.fround(0.05));
+    expect(clock.gameDelta).toBe(Math.fround(first));
     clock.advance(0.15);
-    expect(clock.gameDelta).toBe(Math.fround(0.3 * 0.15 + 0.7 * 0.05));
+    expect(clock.gameDelta).toBe(Math.fround(0.3 * 0.15 + 0.7 * first));
     clock.advance(1);
     expect(clock.gameDelta).toBe(Math.fround(0.1));
+  });
+
+  it('keeps the scene and game deltas across a reset, as ClearTime does', () => {
+    const clock = new SceneClock();
+    clock.advance(0.05);
+    clock.advance(0.05);
+    const { delta, gameDelta } = clock;
+    clock.reset();
+    expect(clock.ticks).toBe(0);
+    expect(clock.delta).toBe(delta);
+    expect(clock.gameDelta).toBe(gameDelta);
   });
 });
 

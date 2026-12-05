@@ -28,6 +28,12 @@ describe('BlendOutPoseWeights', () => {
     expect(round(w)).toEqual([0.8, 0, 0]);
   });
 
+  it('pulls a negative weight up toward zero the same way', () => {
+    const w = Float32Array.from([-1, -0.1]);
+    blendOutPoseWeights(w, 0.04, 5);
+    expect(round(w)).toEqual([-0.8, 0]);
+  });
+
   it('defaults to the rate read out of the retail image', () => {
     expect(POSE_BLEND_OUT_RATE).toBe(5);
     const w = Float32Array.from([1]);
