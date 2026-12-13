@@ -6,29 +6,35 @@ import { f32At, u32At } from '../binary/bytes';
 //
 //   blob    +0x00 u32 end of the node array (from the file start)  +0x04 f32[3] origin  +0x10 f32 scale
 //           +0x14 6-byte nodes up to the end, then 16-byte objects whose u32 is a file offset to a record
-//   record  +0x00 u32 kind (0 oriented box, else axis-aligned)  +0x04 f32[9] rotation into the room
-//           +0x28 f32[3] centre  +0x34 f32[3] hull centre  +0x40 f32[3] half-extents
-//           +0x4C u32 the ZROOM's REF  +0x50 u32 a hull geom's REF, or 0
+//   record  SRoomTreeBox: +0x00 u32 m_lMatIsAxisAligned  +0x04 f32[9] m_mMat, the rotation into the
+//           room in stored form  +0x28 f32[3] m_vCen  +0x34 f32[3] m_vPos, the bound's origin
+//           +0x40 f32[3] m_vSize, half-extents  +0x4C REF m_rRoom  +0x50 REF m_rZBound, or 0
 //
-// A point p is inside when every component of R·(p − centre) is within the half-extents
-// (ZCollisionWintel's room point callback 0x000BC840).
+// A point p is inside when every component of vmtmul(p − m_vCen, m_mMat) is within the half-extents
+// (InnerRoomFuncPoint 0x000BC840). vmtmul takes component i from stored row 2 − i, so the rotation
+// is J·m_mMat with J reversing the rows, as for every stored matrix. If m_rZBound is set, the point
+// must also be inside that geom's prim.
 
 export const ROOM_RECORD_SIZE = 0x54;
 
 export interface RoomRecord {
   /** Byte offset of the record in the file. */
   offset: number;
-  /** 0: an oriented box, turned by `rotation`. Anything else: axis-aligned. */
-  kind: number;
-  /** Row-major 3×3 taking a world offset from the centre into the room's frame. */
+  /** m_lMatIsAxisAligned. 0: an oriented box, turned by `rotation`. Anything else: axis-aligned. */
+  matIsAxisAligned: number;
+  /** m_mMat, the stored matrix (rows reversed) taking a world offset from the centre into the room. */
   rotation: number[];
   centre: [number, number, number];
-  hullCentre: [number, number, number];
+  /** m_vPos: the origin the bound geom's prim test measures from. */
+  boundOrigin: [number, number, number];
   halfExtents: [number, number, number];
-  /** The ZROOM's REF slot id (GmsGeom.refId). */
+  /**
+   * m_rRoom: the ZROOM as a runtime ZBaseGeom pool REF (pool index + 1). That follows the engine's
+   * allocation order, which is neither the GMS index nor GmsGeom.geomNr.
+   */
   roomRef: number;
-  /** The hull geom's REF slot id, or 0 when the box alone decides. */
-  hullRef: number;
+  /** m_rZBound: a ZBOUND's pool REF, or 0 when the box alone decides. */
+  boundRef: number;
 }
 
 export interface RoomTree {
@@ -68,13 +74,13 @@ export function readRoomTree(data: Uint8Array): RoomTree {
   for (const offset of [...offsets].sort((a, b) => a - b)) {
     rooms.push({
       offset,
-      kind: u32At(data, offset),
+      matIsAxisAligned: u32At(data, offset),
       rotation: Array.from({ length: 9 }, (_, i) => f32At(data, offset + 4 + i * 4)),
       centre: vec3(data, offset + 0x28),
-      hullCentre: vec3(data, offset + 0x34),
+      boundOrigin: vec3(data, offset + 0x34),
       halfExtents: vec3(data, offset + 0x40),
       roomRef: u32At(data, offset + 0x4c),
-      hullRef: u32At(data, offset + 0x50),
+      boundRef: u32At(data, offset + 0x50),
     });
   }
   return { origin, scale, rooms, problems };
@@ -83,7 +89,9 @@ export function readRoomTree(data: Uint8Array): RoomTree {
 /** The eight corners of a room's box in world space, x varying fastest. */
 export function roomBoxCorners(room: RoomRecord): number[][] {
   const [ex, ey, ez] = room.halfExtents;
-  const r = room.kind === 0 ? room.rotation : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  // J·m_mMat: the stored rows reversed.
+  const m = room.rotation;
+  const r = room.matIsAxisAligned === 0 ? [...m.slice(6, 9), ...m.slice(3, 6), ...m.slice(0, 3)] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const corners: number[][] = [];
   for (let k = 0; k < 8; k++) {
     const local = [k & 1 ? ex : -ex, k & 2 ? ey : -ey, k & 4 ? ez : -ez];

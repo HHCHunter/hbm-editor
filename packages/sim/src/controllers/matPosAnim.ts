@@ -6,9 +6,9 @@ import { RAW_IDENTITY, quatToRaw, rowsMul, rowsTMul, slerp, vmmul } from '../raw
 const f = Math.fround;
 
 /**
- * ZRunMatPosAnim (0x1C bytes inside ZMatPosAnim at +0x30), decoded from the exe: Create 0x00038610,
- * SetStartTime 0x00038540, SetFrameStart/End 0x00038560/0x000385C0, Run 0x000382C0 with its
- * position and rotation interpolators 0x00039940 / 0x00039A20.
+ * ZRunMatPosAnim (0x1C bytes inside ZMatPosAnim at +0x30): Create 0x00038610, SetStartTime
+ * 0x00038540, SetFrameStart/End 0x00038560/0x000385C0 and the interpolators ZKeysDepack::DepackV3
+ * 0x00039940 / DepackQ4 0x00039A20 matched; Run 0x000382C0 parked.
  */
 export class RunMatPosAnim {
   startTime = 0;
@@ -116,9 +116,9 @@ export class RunMatPosAnim {
 }
 
 /**
- * ZMatPosAnim (zmatposanim.cpp: FrameUpdate 0x0013E1F0 matched; Init 0x0013D840 and Command
- * 0x0013DEC0 parked, behaviour identical; SetAnimFrameTime 0x0013DD10 and the constructor
- * 0x0013DDE0 decoded from the exe). Moves its geom along matrix and position keys.
+ * ZMatPosAnim (zmatposanim.cpp: FrameUpdate 0x0013E1F0 and SetAnimFrameTime 0x0013DD10 matched;
+ * Init 0x0013D840 and Command 0x0013DEC0 parked, behaviour identical; the constructor, via the
+ * factory producer 0x0013DDE0, decoded from the exe). Moves its geom along matrix and position keys.
  *
  * Fields: m_msgActivate +0x4C, m_vOffset +0x50, m_bDelete +0x8C, m_bDeactivate +0x8D,
  * m_bDeleteEmptyParent +0x8E, m_bRunOffScreen +0x8F, m_bRotFix +0x90, m_bLoop +0x91,

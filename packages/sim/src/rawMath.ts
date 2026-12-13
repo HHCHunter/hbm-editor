@@ -4,7 +4,7 @@
 
 const f = Math.fround;
 
-/** M33 reset 0x00036E00: the engine's identity in stored form. */
+/** mreset 0x00036E00: the engine's identity in stored form. */
 export const RAW_IDENTITY: readonly number[] = [0, 0, 1, 0, 1, 0, 1, 0, 0];
 
 /** vmmul 0x00029130: v = v0Â·row2 + v1Â·row1 + v2Â·row0 (RÂ·v). */
@@ -22,7 +22,7 @@ export function vmtmul(v: number[], m: ArrayLike<number>): void {
   }
 }
 
-/** 0x00036D50: every stored row of `m` through vmmul by `r`. */
+/** mmmul 0x00036D50 (matched): every stored row of `m` through vmmul by `r`. */
 export function rowsMul(m: number[], r: ArrayLike<number>): void {
   for (const at of [6, 3, 0]) {
     const row = m.slice(at, at + 3);
@@ -31,7 +31,7 @@ export function rowsMul(m: number[], r: ArrayLike<number>): void {
   }
 }
 
-/** 0x00036D20: every stored row of `m` through vmtmul by `r`. */
+/** mmtmul 0x00036D20 (matched): every stored row of `m` through vmtmul by `r`. */
 export function rowsTMul(m: number[], r: ArrayLike<number>): void {
   for (const at of [6, 3, 0]) {
     const row = m.slice(at, at + 3);
@@ -40,7 +40,7 @@ export function rowsTMul(m: number[], r: ArrayLike<number>): void {
   }
 }
 
-/** Quaternion (x, y, z, w) to a stored matrix, 0x00035DE0. */
+/** quattomat 0x00035DE0: quaternion (x, y, z, w) to a stored matrix. */
 export function quatToRaw(q: ArrayLike<number>): number[] {
   const [x, y, z, w] = [q[0]!, q[1]!, q[2]!, q[3]!];
   const x2 = x + x;

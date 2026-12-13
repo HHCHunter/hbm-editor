@@ -34,7 +34,7 @@ export function findGeomChunk(buf: Uint8Array, root: number, type: number): numb
 }
 
 /**
- * Entry `n` of a bit-packed table (ZRunMatPosAnim's lookup 0x00039880): byte 0 is the entry width
+ * Entry `n` of a bit-packed table (ZKeysDepack::ReadOffset 0x00039880): byte 0 is the entry width
  * in bits, entries 1.. follow big-endian from byte 1; entry 0 is always 0.
  */
 function packedEntry(buf: Uint8Array, table: number, n: number): number {
@@ -68,7 +68,7 @@ const QUAT_SCALE = Math.fround(3.075787390116602e-5);
 
 /**
  * The KEYS chunk ZMatPosAnim plays (ZRunMatPosAnim::Run 0x000382C0 and its interpolators
- * 0x00039940 / 0x00039A20, decoded from the exe). The header is { u32 samples, i32 first frame,
+ * ZKeysDepack::DepackV3 0x00039940 / DepackQ4 0x00039A20). The header (SKeysHeader) is { u32 samples, i32 first frame,
  * i32 last frame, i32 frame step }, then six offsets into the .BUF: rotation sample→key table,
  * rotation key→sample table, packed rotations (4 × i16), position sample→key, key→sample, and
  * positions (3 × f32).

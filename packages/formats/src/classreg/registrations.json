@@ -97,6 +97,12 @@
    "size": 104
   },
   {
+   "typeId": 1048798,
+   "nameVa": 7786328,
+   "parentVa": 7776664,
+   "size": 80
+  },
+  {
    "typeId": 1048809,
    "nameVa": 7777856,
    "parentVa": 7776664,
@@ -743,6 +749,12 @@
    "nameVa": 7989396,
    "parentVa": 7799676,
    "size": 248
+  },
+  {
+   "typeId": 2098262,
+   "nameVa": 7917508,
+   "parentVa": 7770224,
+   "size": 28
   },
   {
    "typeId": 2098263,

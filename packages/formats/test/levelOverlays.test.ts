@@ -25,7 +25,7 @@ describe('room tree (.RMC/.RMI)', () => {
     const tree = readRoomTree(roomTree());
     expect(tree.problems).toEqual([]);
     expect(tree.scale).toBe(0.5);
-    expect(tree.rooms.map((r) => [r.kind, r.centre, r.halfExtents, r.roomRef])).toEqual([
+    expect(tree.rooms.map((r) => [r.matIsAxisAligned, r.centre, r.halfExtents, r.roomRef])).toEqual([
       [1, [100, 0, -50], [10, 20, 30], 7],
       [1, [0, 0, 0], [0, 0, 0], 8],
     ]);
@@ -35,6 +35,16 @@ describe('room tree (.RMC/.RMI)', () => {
     const corners = roomBoxCorners(readRoomTree(roomTree()).rooms[0]!);
     expect(corners[0]).toEqual([90, -20, -80]);
     expect(corners[7]).toEqual([110, 20, -20]);
+  });
+
+  it('reads an oriented room\'s matrix in stored form, as vmtmul does', () => {
+    const room = readRoomTree(roomTree()).rooms[0]!;
+    // The fixture's matrix is the stored identity, so the oriented box is the axis-aligned one.
+    expect(roomBoxCorners({ ...room, matIsAxisAligned: 0 })).toEqual(roomBoxCorners(room));
+    // A quarter turn about Y. vmtmul takes room x from stored row 2 (world z) and room z from
+    // stored row 0 (minus world x).
+    const turned = roomBoxCorners({ ...room, matIsAxisAligned: 0, rotation: [-1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    expect(turned[0]).toEqual([130, -20, -60]);
   });
 });
 

@@ -32,9 +32,10 @@ function addOnce(list: SimNode[], node: SimNode): void {
  * ZLightSwitch (lightswitch.cpp). A switch drives the lamps of its rooms and lists; the switches in
  * one group are friends, and the first to initialise becomes the parent that owns every list.
  *
- * Sources: ctor 0x001D0F50, AddOnGeoms/AddOffGeoms 0x001D14D0/0x001D1590, Init2 0x001D1980, the
- * room gather 0x001D10E0 and Command 0x001D28B0 decoded from the exe; Init 0x001D1700, PostInit
- * 0x001D2150 and FrameUpdate 0x001D2320 byte-matched.
+ * Sources: ctor 0x001D0F50, AddOnGeoms/AddOffGeoms 0x001D14D0/0x001D1590, Init 0x001D1700, Init2
+ * 0x001D1980, RemoveBrokenLights 0x001D0ED0, SendMessageToFriendSwitches 0x001D12B0, Toggle
+ * 0x001D1B70, PostInit 0x001D2150 and FrameUpdate 0x001D2320 byte-matched; PopulateOnOffLists
+ * 0x001D10E0 parked; Command 0x001D28B0 decoded from the exe.
  * Room light states, the switch sound, the ToggleLight action and the level controller's
  * notification aren't simulated.
  * Fields: m_AffectedRooms +0x34, m_bInitiallyOn +0x50, m_OnGeoms +0x54, m_OffGeoms +0x70.
@@ -123,7 +124,11 @@ export class LightSwitch extends Routine {
     this.state = this.initiallyOn;
   }
 
-  /** 0x001D10E0: every lamp in an affected room that no switch has taken joins m_List. */
+  /**
+   * PopulateOnOffLists 0x001D10E0: every lamp in an affected room that no switch has taken joins
+   * m_List. It also enters the switch and its friends in each room's switch table (ZROOM +0xB8),
+   * which isn't simulated.
+   */
   private gatherRoomLamps(): void {
     this.lamps = [];
     for (const room of this.affectedRooms) {
@@ -143,8 +148,9 @@ export class LightSwitch extends Routine {
   }
 
   /**
-   * Switch the lamps and geoms to the current state (PostInit, Command, and 0x001D1B70 with
-   * `oneOnly` for the delayed FrameUpdate, which takes each entry off its list as it goes).
+   * Switch the lamps and geoms to the current state (PostInit, Command, and Toggle(oneOnly, force)
+   * 0x001D1B70 with `oneOnly` for the delayed FrameUpdate, which takes each entry off its list as it
+   * goes).
    */
   private apply(oneOnly: boolean): void {
     this.removeBrokenLights();
@@ -171,10 +177,7 @@ export class LightSwitch extends Routine {
   }
 
   override postInit(): void {
-    if (this.parentSwitch) {
-      this.sendToFriends(this.state ? 'ToggleOn' : 'ToggleOff', true);
-      return;
-    }
+    if (this.parentSwitch) return;
     if (!this.allBroken && this.mainPower) this.apply(false);
     this.sendToFriends(this.state ? 'ToggleOn' : 'ToggleOff', true);
   }
@@ -233,7 +236,7 @@ export class LightSwitch extends Routine {
     } else if (is('MainPowerOff')) {
       if (!this.mainPower) return 0;
       this.mainPower = false;
-      // 0x001D1B70(all, even unpowered), then 0x001D2520(1), which isn't decoded.
+      // Toggle 0x001D1B70 (all, even unpowered), then NotifyLevelControl(true) 0x001D2520, not simulated.
       if (this.state && !this.allBroken) this.apply(false);
     }
     return 0;

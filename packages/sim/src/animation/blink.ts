@@ -5,8 +5,8 @@ import type { EngineRandom } from '../rng';
 // PoseRotationAndTranslation. Only ZHM3Actor implements it with a timer; the Hitman's slot 275 is
 // ZLNKWHANDS's scripted-pose body, so 47 never blinks.
 //
-// Left out: the 15-way expression switch on +0xAD0 that follows the blink, and the two gates on
-// vt[247] and +0xB10, whose meaning isn't decoded.
+// Left out: the 15-way expression switch on m_Mood (+0xAD0) that follows the blink, and the two
+// gates on vt[247] and m_bUBHoldAnimsEnabled (+0xB10).
 
 const f = Math.fround;
 
@@ -15,7 +15,7 @@ export const BLINK_POSE_NAME = 'B_Blink';
 /** The id the pose-name lookup 0x00189840 returns for a missing name. */
 export const NO_POSE_ID = 0x7f;
 
-/** The blink's countdown (ZHM3Actor +0xACC), in seconds of scene time. */
+/** The blink's countdown (ZHM3Actor::m_BlinkCycle +0xACC), in seconds of scene time. */
 export class Blink {
   countdown = 0;
 

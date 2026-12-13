@@ -94,11 +94,8 @@ export function bindRecord(tokens: readonly PrpToken[], schema: ClassSchema, str
               value = text(take('enum'));
               break;
             case 'bitfield': {
-              const token = take('type13', 'bitfield');
-              const names: string[] = [];
-              const view = token.bytes ? new DataView(token.bytes.buffer, token.bytes.byteOffset, token.bytes.byteLength) : null;
-              for (let i = 0; view && i < token.value; i++) names.push(strings[view.getUint32(i * 4, true)] ?? '?');
-              value = names;
+              const token = take('bitfield', 'bitfield');
+              value = token.names ? token.names.map(text) : token.value;
               break;
             }
             case 'referenceTable': {

@@ -103,10 +103,10 @@ export function buildPropRows(
   rows.push({ kind: 'group', label: 'GMS record' });
   rows.push({ kind: 'text', label: 'Record', value: hex(g.recordOffset) });
   rows.push({ kind: 'text', label: 'Prim', value: String(g.prim) });
-  rows.push({ kind: 'text', label: 'ControlFlags', value: hex(g.controlFlags) });
-  rows.push({ kind: 'text', label: 'RefId', value: String(g.refId) });
-  rows.push({ kind: 'text', label: 'AuxCount', value: String(g.auxCount) });
-  rows.push({ kind: 'text', label: 'PoolGroup', value: String(g.poolGroup) });
+  rows.push({ kind: 'text', label: 'GeomAndGroupCon', value: hex(g.geomAndGroupCon) });
+  rows.push({ kind: 'text', label: 'GeomNr', value: String(g.geomNr) });
+  rows.push({ kind: 'text', label: 'WorldFileId', value: String(g.worldFileId) });
+  rows.push({ kind: 'text', label: 'AssumedGeomDrawList', value: String(g.assumedGeomDrawList) });
 
   if (meshParts?.length) {
     rows.push({ kind: 'group', label: `Model ${node.meshRoot}` });

@@ -5,7 +5,7 @@ import { PrpBuilder } from './fixtures/builders';
 /** A scene with one property, a root with a controller, two children and a grandchild. */
 function sampleScene(): Uint8Array {
   const b = new PrpBuilder();
-  b.container(1).string('CameraFar').u32(9).u32(1).floats([100000]);
+  b.container(1).string('CameraFar').u32(3).u32(1).floats([100000]);
   b.beginNode().endNode(); // root: no geom head
   b.container(1).string('TimeOutDelete').beginNode().u32(5).endNode();
   b.container(2);
@@ -48,7 +48,7 @@ describe('readPrpTree', () => {
   const tree = readPrpTree(data);
 
   it('reads the scene properties', () => {
-    expect(tree.sceneProperties).toEqual([{ name: 'CameraFar', type: 9, values: [100000] }]);
+    expect(tree.sceneProperties).toEqual([{ name: 'CameraFar', type: 3, values: [100000] }]);
   });
 
   it('reads nodes in depth-first pre-order', () => {

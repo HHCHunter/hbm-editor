@@ -2,9 +2,10 @@ import { FormatError } from '../binary/FormatError';
 import { quatBlend } from '../math/quatBlend';
 
 // StreamPacker::DePackVector 0x00188C10: the codec every quaternion and human-state stream in an
-// .ANM goes through. Ported from the recompilation's parked C++ draft
-// (docs/attempts/streampacker_depackvector_00188C10.cpp), whose behaviour matches retail on
-// 26,745 emulated calls; animation-runtime.md, "The codec", describes the layout. Named float locals
+// .ANM goes through. Ported from an earlier, flattened version of the recompilation's parked C++
+// draft (docs/attempts/streampacker_depackvector_00188C10.cpp), which matched retail on 26,745
+// emulated calls; the current BitPtr draft computes the same arithmetic but hasn't been replayed.
+// animation-runtime.md, "The codec", describes the layout. Named float locals
 // round to single precision as the C's do; expressions keep the x87's 53-bit precision.
 
 const f = Math.fround;

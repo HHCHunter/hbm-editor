@@ -76,5 +76,5 @@ export const PROPERTY_LOADERS: ReadonlyMap<number, PropertyType> = new Map<numbe
   [0x002a0310, { type: 'reference-table', record: 'accessor', shape: { kind: 'referenceTable' } }],
 ]);
 
-/** The shared enum/bitfield reader the bitfield loaders call with their ZEnumInfo (VA). */
+/** ISerializerStream::ExchangeBitfield, which the bitfield loaders call with their ZEnumInfo (VA). */
 export const ENUM_READER_VA = 0x004599f0;

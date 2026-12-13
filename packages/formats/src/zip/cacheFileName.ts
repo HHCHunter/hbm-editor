@@ -1,6 +1,6 @@
 import { asciiLowerString } from '../binary/text';
 
-/** sub_00038E80: a case-insensitive "ends with". A name shorter than the tail never matches. */
+/** stricmpend 0x00038E80: a case-insensitive "ends with". A name shorter than the tail never matches. */
 function endsWithIgnoreCase(name: string, tail: string): boolean {
   return name.length >= tail.length && asciiLowerString(name.slice(-tail.length)) === tail;
 }

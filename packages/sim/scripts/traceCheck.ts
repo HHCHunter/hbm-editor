@@ -37,7 +37,7 @@ await source.close();
 const refOf = new Map<number, number>();
 const nodeOf = new Map<number, number>();
 for (const g of gms.geoms) {
-  const ref = trace.remap[g.refId - 1];
+  const ref = trace.remap[g.geomNr - 1];
   if (ref) {
     refOf.set(g.index, ref);
     nodeOf.set(ref, g.index);

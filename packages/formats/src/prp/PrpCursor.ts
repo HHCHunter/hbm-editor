@@ -1,22 +1,23 @@
 import { ByteReader } from '../binary/ByteReader';
 import { hex } from '../binary/bytes';
 import { FormatError } from '../binary/FormatError';
-import { PRP_STRING_TABLE, PRP_TEXT, type PrpHeader } from './header';
+import { PRP_STRING_ENUMS, PRP_STRING_TABLE, type PrpHeader } from './header';
 
-// Body markers. The engine's writers map a property type to one marker byte
-// (sub_000571A0 in packed_stream.cpp); the readers then consume a fixed-width value.
+// Body markers (ZPackedStream::ETag, packed_stream.h). The engine's writers map a property type
+// to one tag byte (ZPackedStream::GetHeaderTag 0x000571A0); the readers then consume the value.
 //
-//   type  marker  kind          type  marker  kind
+//   type  tag     kind          type  tag     kind
 //    0    0x0D    raw blob        9   0x0A    f32
 //    1    0x05    char           10   0x0B    f64
 //    2    0x06    bool           11   0x0C    string
 //   3,4   0x07    u8             12   0x0E    enum
-//   5,6   0x08    u16            13   0x0F    (count + that many u32s; width from prp.md)
-//   7,8   0x09    u32 / REF      14   0x02    node open, closed by 0x7E
-//                                15   0x03    (u32; width from prp.md)
+//   5,6   0x08    u16            13   0x0F    bitfield
+//   7,8   0x09    u32            14   0x02    object open, closed by 0x7E
+//                                15   0x03    reference: u32
 //                                16   0x04    container: u32 count
-//   BeginArray writes 0x01 + u32 count, EndArray writes 0x7C, and ZPackedOutput::Skip 0x00058690
-//   writes a lone 0x7D ('}') for a skipped property.
+//   BeginArray writes 0x01 + u32 count, EndArray writes 0x7C, ZPackedOutput::Skip 0x00058690
+//   writes a lone 0x7D ('}') for a skipped property, and 0x7F is TAG_EndOfStream. Named tags
+//   (0x80 | tag, followed by a u32 name token) only appear with a dictionary, which isn't read.
 
 export type PrpTokenKind =
   | 'beginNode'
@@ -35,8 +36,9 @@ export type PrpTokenKind =
   | 'string'
   | 'enum'
   | 'raw'
-  | 'type13'
-  | 'type15';
+  | 'bitfield'
+  | 'reference'
+  | 'endOfStream';
 
 export interface PrpToken {
   offset: number;
@@ -48,6 +50,8 @@ export interface PrpToken {
   bytes: Uint8Array | null;
   /** True when `value` indexes the header's string table. */
   interned: boolean;
+  /** A bitfield sent by name: one string token per set flag. Absent when `value` is the mask. */
+  names?: PrpToken[];
 }
 
 export class PrpCursor {
@@ -89,7 +93,7 @@ export class PrpCursor {
       case 0x02:
         return token('beginNode');
       case 0x03:
-        return token('type15', r.u32());
+        return token('reference', r.u32());
       case 0x04:
         return token('container', r.u32());
       case 0x05:
@@ -113,12 +117,17 @@ export class PrpCursor {
         return token('raw', length, r.take(length));
       }
       case 0x0e:
-        // Enums travel by name when the stream carries text (the enum reader 0x00057930).
-        return this.flags & PRP_TEXT ? this.text(offset, marker, 'enum') : token('enum', r.u32());
+        // Enums travel by name with TYPE_StringEnums (ZPackedInput::ExchangeData(void*, const
+        // ZEnumInfo&) 0x00057930).
+        return this.flags & PRP_STRING_ENUMS ? this.text(offset, marker, 'enum') : token('enum', r.u32());
       case 0x0f: {
-        // A bitfield: a count, then that many u32 string-table indices of the set flags' names.
+        // A bitfield, as the loader's reader 0x00057A60 takes it: without TYPE_StringEnums, the
+        // mask as one u32; with it, a count and then that many names, each a string token.
+        if (!(this.flags & PRP_STRING_ENUMS)) return token('bitfield', r.u32());
         const count = r.u32();
-        return token('type13', count, r.take(count * 4));
+        const names: PrpToken[] = [];
+        for (let i = 0; i < count; i++) names.push(this.text(r.pos, marker, 'string'));
+        return { ...token('bitfield', count), names };
       }
       case 0x7c:
         return token('endArray');
@@ -126,6 +135,8 @@ export class PrpCursor {
         return token('skip');
       case 0x7e:
         return token('endNode');
+      case 0x7f:
+        return token('endOfStream');
       default:
         throw new FormatError(`unknown marker ${hex(marker)}`, offset);
     }

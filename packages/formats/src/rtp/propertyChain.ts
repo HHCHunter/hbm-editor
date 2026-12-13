@@ -42,7 +42,7 @@ export interface PropertyLevel {
   records: PropertyRecord[];
 }
 
-/** Level files use stream content 0. */
+/** Level files use stream content 0, CONTENT_LevelFile (PrpHeader.content). */
 export const LEVEL_CONTENT = 0;
 const MAX_RECORDS = 512;
 

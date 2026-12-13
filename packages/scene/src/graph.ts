@@ -34,7 +34,7 @@ export interface SceneNode {
    * engine draws an object of the model when this is 0 or equals the object's `lVariantId`.
    */
   variantId: number;
-  refId: number;
+  geomNr: number;
   boundingBox: string | number | null;
   inactive: boolean | null;
   controllers: string[];
@@ -121,7 +121,7 @@ export function buildSceneGraph({ gms, buf, prp, prm, registry }: SceneGraphInpu
       kind: kindOf(g.typeId, meshRoot, registry),
       meshRoot,
       variantId: meshRoot && head ? variantOf(head.afterInvisible, g.typeId, meshRoot, prm, registry) : 0,
-      refId: g.refId,
+      geomNr: g.geomNr,
       boundingBox: head?.boundingBox ?? null,
       inactive: head ? head.inactive : null,
       controllers: prpNode ? prpNode.controllers.map((c) => c.name) : [],

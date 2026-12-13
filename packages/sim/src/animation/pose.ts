@@ -10,7 +10,7 @@ import { stateFit, type HumanState, type StateFitRig } from './stateFit';
 // then the model-space transforms Model::ModelSpaceBones 0x0018BBC0 builds from them.
 //
 // Transforms here are decoded ones: a row-major 3×3 acting on column vectors, then the translation
-// (as Skeleton.global). The engine works on stored matrices, (J·A)ᵀ of these; Q2S of a quaternion
+// (as Skeleton.global). The engine works on stored matrices, (J·A)ᵀ of these; quattomat of a quaternion
 // decodes to its ordinary rotation matrix, so the compositions carry over unchanged.
 
 export const RECORD = 12;
@@ -88,7 +88,7 @@ export function matrixToQuat(m: readonly number[]): number[] {
   return q;
 }
 
-/** A quaternion's rotation matrix (Q2S 0x00035DE0, decoded). */
+/** A quaternion's rotation matrix (quattomat 0x00035DE0). */
 export function quatToMatrix(q: ArrayLike<number>): number[] {
   const [x, y, z, w] = [q[0]!, q[1]!, q[2]!, q[3]!];
   return [

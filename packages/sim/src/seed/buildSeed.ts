@@ -119,7 +119,7 @@ export function buildSimSeed({ scene, graph, gms, buf, prp, prm, registry, schem
       name: n.name,
       className: n.className,
       bases: classChain(registry, n.className),
-      control: geom.controlFlags & SEED_CONTROL_MASK,
+      control: geom.geomAndGroupCon & SEED_CONTROL_MASK,
       mat: floats(geom.rotationOffset, 9),
       pos: floats(geom.translationOffset, 3),
       prim: n.meshRoot,

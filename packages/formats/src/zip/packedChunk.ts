@@ -16,7 +16,7 @@ const HEADER = 9;
 /**
  * Unwrap a ZPackedDataChunk, as ZPackedDataChunk::unzip 0x0002BC40 does (.GMS members use it):
  *
- *   +0x00 u32 uncompressed size   +0x04 u32 compressed size   +0x08 u8 stored (1 = copy)
+ *   +0x00 u32 uncompressed size   +0x04 u32 compressed size   +0x08 u8 stored (nonzero = copy)
  *   +0x09 payload, raw DEFLATE unless stored. A stray Adler-32 follows the stream.
  */
 export function unpackChunk(member: Uint8Array, codec: Codec): PackedChunk {
@@ -25,7 +25,8 @@ export function unpackChunk(member: Uint8Array, codec: Codec): PackedChunk {
   }
   const uncompressedSize = u32At(member, 0);
   const compressedSize = u32At(member, 4);
-  const stored = member[8] === 1;
+  // setPackedData sets m_eCompressionType = data[8] != 0.
+  const stored = member[8] !== 0;
   const problems: string[] = [];
   if (compressedSize !== member.length) {
     problems.push(`header gives a size of ${compressedSize} bytes but the member holds ${member.length}`);

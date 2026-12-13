@@ -53,7 +53,7 @@ export interface GeomSpec {
   translation: number[];
   prim?: number;
   typeId?: number;
-  refId?: number;
+  geomNr?: number;
   /** Byte offset of the name in the sibling .BUF. */
   nameOffset?: number;
 }
@@ -75,7 +75,7 @@ export function makeGmsImage(geoms: GeomSpec[], refSlots = geoms.length + 1): Ui
     a.u32(record + 0x08, translation);
     a.u32(record + 0x0c, g.prim ?? 0);
     a.u32(record + 0x14, g.typeId ?? 0x00200001);
-    a.u32(record + 0x30, g.refId ?? i + 1);
+    a.u32(record + 0x30, g.geomNr ?? i + 1);
     const dw0 = ((record / 4) | (g.hasChildren ? 0x01000000 : 0) | (g.ascend << 25)) >>> 0;
     a.u32(table + 4 + i * 8, dw0);
   });

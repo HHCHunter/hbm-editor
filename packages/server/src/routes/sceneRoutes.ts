@@ -170,11 +170,11 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
           nameOffset: geom.nameOffset,
           prim: geom.prim,
           typeId: geom.typeId,
-          controlFlags: geom.controlFlags,
+          geomAndGroupCon: geom.geomAndGroupCon,
           rawDataOffset: geom.rawDataOffset,
-          auxCount: geom.auxCount,
-          refId: geom.refId,
-          poolGroup: geom.poolGroup,
+          worldFileId: geom.worldFileId,
+          geomNr: geom.geomNr,
+          assumedGeomDrawList: geom.assumedGeomDrawList,
         },
         transform: Array.from(graph.transforms.subarray(index * TRANSFORM_STRIDE, (index + 1) * TRANSFORM_STRIDE)),
         properties: prpNode ? tokens(prpNode.record) : [],
@@ -250,7 +250,7 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
     const id = requireString(req.query, 'scene');
     return game.withScene(id, async (scene) => {
       const [nav, gms] = await Promise.all([scene.archive.navmesh(), scene.archive.gms()]);
-      return navmeshDTO(nav, new Map(gms.geoms.map((g) => [g.refId, g.index])));
+      return navmeshDTO(nav, new Map(gms.geoms.map((g) => [g.geomNr, g.index])));
     });
   });
 

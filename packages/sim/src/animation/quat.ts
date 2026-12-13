@@ -7,8 +7,23 @@ const f = Math.fround;
 export type Quat = [number, number, number, number];
 export type Vec3 = [number, number, number];
 
-/** qmul 0x00036160: res = q1 ⊗ q2 (Hamilton). */
+/** qmul 0x00036160, the three-argument form: res = q1 ⊗ q2 (Hamilton). */
 export function qmul(q1: ArrayLike<number>, q2: ArrayLike<number>): Quat {
+  const [x1, y1, z1, w1] = [q1[0]!, q1[1]!, q1[2]!, q1[3]!];
+  const [x2, y2, z2, w2] = [q2[0]!, q2[1]!, q2[2]!, q2[3]!];
+  return [
+    f(w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2),
+    f(w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2),
+    f(x1 * y2 + w1 * z2 - y1 * x2 + z1 * w2),
+    f(w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2),
+  ];
+}
+
+/**
+ * qmul 0x000361F0, the two-argument form: q1 = q1 ⊗ q2. Only x is summed in a different order
+ * from 0x00036160. Retail re-reads q2 after storing q1[0], so q1 and q2 must not alias.
+ */
+export function qmulInPlace(q1: ArrayLike<number>, q2: ArrayLike<number>): Quat {
   const [x1, y1, z1, w1] = [q1[0]!, q1[1]!, q1[2]!, q1[3]!];
   const [x2, y2, z2, w2] = [q2[0]!, q2[1]!, q2[2]!, q2[3]!];
   return [
@@ -121,7 +136,7 @@ export function quatFromAngles021(angles: ArrayLike<number>): Quat {
   const c0 = f(Math.cos(h[0]!)), s0 = f(Math.sin(h[0]!));
   const cc = f(c1 * c2);
   const ss = s1 * s2;
-  return [f(ss * c0 + cc * s0), f(c0 * s1 * c2 - s0 * c1 * s2), f(s0 * s1 * c2 + c0 * c1 * s2), f(cc * c0 - f(ss) * s0)];
+  return [f(ss * c0 + cc * s0), f(c2 * s1 * c0 - s2 * c1 * s0), f(s2 * c1 * c0 + c2 * s1 * s0), f(cc * c0 - f(ss) * s0)];
 }
 
 /**
@@ -136,7 +151,7 @@ export function positionJointQuat(angle: number, joint0: ArrayLike<number>, leng
   const max = (a: number, b: number) => (a > b ? a : b);
   if (length[1]! + length[2]! < length[0]!) {
     lower = [0, 0, 0, 1];
-  } else if (length[1]! + length[2]! + length[0]! < 2 * max(length[0]!, max(length[1]!, length[2]!))) {
+  } else if (length[0]! + length[1]! + length[2]! < 2 * max(length[0]!, max(length[1]!, length[2]!))) {
     lower = [0, 1, 0, 0];
   } else {
     const s = (sqrlength[1]! + sqrlength[0]! - sqrlength[2]!) * l0inv * 0.5;
@@ -165,7 +180,7 @@ export function positionJointQuat(angle: number, joint0: ArrayLike<number>, leng
   const g: Quat = [f(sn * bend1[3]), f(-(cn * bend1[1])), f(-(sn * bend1[1])), cn * bend1[3]];
   const upper: Quat = [
     f(g[2] * mint[1] + g[0] * mint[3] - g[1] * mint[2]),
-    f(mint[1] * g[3] + g[0] * mint[2] + g[1] * mint[3]),
+    f(mint[3] * g[1] + mint[1] * g[3] + mint[2] * g[0]),
     f(g[2] * mint[3] - g[0] * mint[1] + g[3] * mint[2]),
     f(g[3] * mint[3] - g[1] * mint[1] - g[2] * mint[2]),
   ];

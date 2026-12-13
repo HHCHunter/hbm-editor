@@ -35,9 +35,9 @@ export {
 
 export {
   PRP_DICTIONARY,
-  PRP_PAYLOAD,
+  PRP_STRING_ENUMS,
   PRP_STRING_TABLE,
-  PRP_TEXT,
+  PRP_TAGS,
   readPrpHeader,
   type PrpHeader,
 } from './prp/header';

@@ -22,7 +22,7 @@ export function subtractSeconds(ticks: number, seconds: number): number {
   return (ticks + ftol(f32(f32(seconds) * -1024))) | 0;
 }
 
-/** Ticks to seconds (× 1/1024 in single precision). */
+/** Ticks to seconds: TIMETYPE::operator float, × 1.0f/1024 in single precision. */
 export function ticksToSeconds(ticks: number): number {
   return f32(ticks * f32(1 / TICKS_PER_SECOND));
 }
@@ -41,7 +41,7 @@ export class SceneClock {
   /** ZSysInterface +0xB28. */
   timeMultiplier = 1;
   private gameSeconds = 0;
-  /** The smoothed frame time (+0x1440, a double). */
+  /** The smoothed frame time (+0x1440 m_fInterpolatedTimeDiff, a double). */
   private smoothed = 0;
   private pauseOffset = 0;
 

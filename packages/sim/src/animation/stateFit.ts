@@ -3,6 +3,7 @@ import {
   minTransformQuat,
   positionJointQuat,
   qmul,
+  qmulInPlace,
   qneg,
   qtran,
   quatFromAngles021,
@@ -174,8 +175,8 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
   setPos(spine1, vsub(posAt(spine1), posAt(spine0)));
   setPos(spine1, qtran(qneg(quatAt(spine0)), posAt(spine1)));
   setPos(spine2, qtran(qneg(quatAt(spine1)), posAt(spine2)));
-  setQuat(spine2, qmul(quatAt(spine2), qneg(quatAt(spine1))));
-  setQuat(spine1, qmul(quatAt(spine1), qneg(quatAt(spine0))));
+  setQuat(spine2, qmulInPlace(quatAt(spine2), qneg(quatAt(spine1))));
+  setQuat(spine1, qmulInPlace(quatAt(spine1), qneg(quatAt(spine0))));
 
   at += 3;
   setQuat(id(4), stateQuat(2));
@@ -229,7 +230,7 @@ export function stateFit(rig: StateFitRig, bones: Float32Array, state: HumanStat
         return f(local[0]! * m[r]! + local[1]! * m[r + 1]! + local[2]! * m[r + 2]!);
       }) as Vec3;
       hand = vaddScaled(vscale(hand, f(1 - target.weight)), t, target.weight);
-      const hd = qtran(qneg(qmul(spineQuat, NEUTRAL_DIR[arm]!)), vsub(hand, claviclePos));
+      const hd = qtran(qneg(qmulInPlace(spineQuat, NEUTRAL_DIR[arm]!)), vsub(hand, claviclePos));
       if (arm === 0) {
         if (hd[1] < 0) hd[1] = 0;
       } else if (hd[1] > 0) hd[1] = 0;

@@ -123,7 +123,7 @@ export class MatFile {
     return out;
   }
 
-  /** The first child with `tag`, as the engine's optional finder 0x000717B0 returns it. */
+  /** The first child with `tag`, as ZRPropertyReader::FindNamedListElement 0x000717B0 returns it. */
   child(node: MatNode, tag: string): MatNode | null {
     return this.children(node).find((c) => c.tag === tag) ?? null;
   }

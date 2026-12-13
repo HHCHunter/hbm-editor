@@ -20,7 +20,10 @@ const SCAN_CHUNK = 0x10000;
 
 export interface ZipEntry {
   name: string;
-  /** The lookup key: '\' and '/' are equivalent and ASCII case is ignored. */
+  /**
+   * The lookup key: the stored name in ASCII lower case, as FsZip_t::initializeFileCache 0x0002BE90
+   * caches it. Only queries have '\' turned into '/', so a stored name with '\' is never found.
+   */
   key: string;
   versionNeeded: number;
   flags: number;
@@ -58,6 +61,7 @@ interface EndRecord {
   centralDirectoryOffset: number;
 }
 
+/** The key a query looks up: FsZip_t::findFile 0x0002C020 turns '\' into '/', and the cache ignores case. */
 export function memberKey(name: string): string {
   return asciiLowerString(name.replace(/\\/g, '/'));
 }
@@ -154,7 +158,7 @@ export async function readZipDirectory(src: RandomAccess): Promise<ZipDirectory>
       const localHeaderOffset = u32At(region, fields + 0x26);
       const entry: ZipEntry = {
         name,
-        key: memberKey(name),
+        key: asciiLowerString(name),
         versionNeeded: u16At(region, fields + 0x02),
         flags: u16At(region, fields + 0x04),
         method: u16At(region, fields + 0x06),
@@ -168,8 +172,10 @@ export async function readZipDirectory(src: RandomAccess): Promise<ZipDirectory>
         dataOffset: localHeaderOffset + nameLength + LOCAL_FIXED,
       };
       entries.push(entry);
-      if (byKey.has(entry.key)) problems.push(`more than one member is named ${name}`);
-      else byKey.set(entry.key, entry);
+      // CFastLookupFileCache_t::add 0x0002B250 replaces an existing link, so the last record wins.
+      if (byKey.has(entry.key)) problems.push(`more than one member is named ${name}; the engine uses the last`);
+      if (name.includes('\\')) problems.push(`member ${name} has a '\\' in its name, so the engine can't find it`);
+      byKey.set(entry.key, entry);
     }
     p = next;
   }

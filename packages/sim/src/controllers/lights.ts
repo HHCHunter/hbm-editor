@@ -35,6 +35,8 @@ export class AffectedByLightSwitch extends Routine {
   static setActive(routine: Routine, geom: SimNode, on: boolean): void {
     if (geom.isA('ZENVIRONMENT')) return;
     if (geom.isA('ZParticleEmitter') && on) routine.sim.sendCommand(geom, routine.sim.messageId('Activate'), null, null);
+    // A ZLIGHT first gets ZLIGHT::Activate 0x000ED300 (light-list control bits, static shadows),
+    // which isn't modelled.
     if (on) routine.sim.makeActive(geom);
     else routine.sim.makeInactive(geom);
   }
@@ -48,7 +50,8 @@ export class AffectedByLightSwitch extends Routine {
     this.state = on;
     this.setActiveAll(on);
     const flicker = this.node.findRoutine('LightFlicker');
-    if (flicker instanceof LightFlicker) flicker.setSwitchState(on);
+    // The engine skips this while a saved game loads (m_pEngineData->m_LoadingGame).
+    if (flicker instanceof LightFlicker) flicker.setActive(on);
   }
 
   override command(msg: number, data: unknown): number {
@@ -60,14 +63,15 @@ export class AffectedByLightSwitch extends Routine {
 }
 
 /**
- * ZLightFlicker (lightflicker.cpp, matched: Init 0x1DBA20, Toggle 0x1DBCC0, FrameUpdate 0x1DBDE0).
+ * ZLightFlicker (lightflicker.cpp, matched: ctor 0x1DB930, SetActive 0x1DB8E0, Init 0x1DBA20, Toggle
+ * 0x1DBCC0, FrameUpdate 0x1DBDE0).
  * Flickers its geoms on the game delta, with delays drawn from the C runtime's rand().
  * Fields: m_rSound +0x30, m_OnGeoms +0x34, m_OffGeoms +0x50, m_fOnTime +0x6C, m_fOffTime +0x70,
  * m_iFlickerTime +0x74 (u8).
  */
 export class LightFlicker extends Routine {
   private switchRoutine: AffectedByLightSwitch | null = null;
-  // Constructor 0x001DB930: on, no delay, the counter at 0x7E967699 (about 1e38).
+  // Constructor 0x001DB930 (matched): on, no delay, the counter at 0x7E967699 (about 1e38).
   private state = true;
   private delay = 0;
   private counter = new Float32Array(new Uint32Array([0x7e967699]).buffer)[0]!;
@@ -83,12 +87,13 @@ export class LightFlicker extends Routine {
   }
 
   /**
-   * 0x001DB8E0 (decoded from the exe), from the switch: switching on restarts the flicker (its
-   * timed run from zero) unless the off time is zero; switching off stops it. The engine skips the
-   * restart for timed flickers while `sys+0x44`, a count of rendered scenes that starts at 1 and is
-   * never reset, is 2 or less: only before the game's first frames, never when a level loads.
+   * ZLightFlicker::SetActive(bool) 0x001DB8E0 (matched), from the switch: switching on restarts the
+   * flicker (its timed run from zero) unless the off time is zero; switching off stops it. The
+   * engine skips the restart for timed flickers while ZSysInterface::m_lFrameCount (+0x44), which
+   * starts at 1 and is never reset, is 2 or less: only before the game's first frames, never when a
+   * level loads.
    */
-  setSwitchState(on: boolean): void {
+  setActive(on: boolean): void {
     if (!on || this.f32(0x70) === 0) {
       this.deactivateFrameUpdate();
       return;
@@ -121,14 +126,14 @@ export class LightFlicker extends Routine {
   private toggle(): void {
     if (this.switchRoutine) this.switchRoutine.setActiveAll(this.state);
     else if (this.on.length || this.off.length) {
-      for (const g of this.on) this.setActive(g, this.state);
-      for (const g of this.off) this.setActive(g, !this.state);
-    } else this.setActive(this.node, this.state);
+      for (const g of this.on) this.setGeomActive(g, this.state);
+      for (const g of this.off) this.setGeomActive(g, !this.state);
+    } else this.setGeomActive(this.node, this.state);
     // PlaySound 0x001DBA50: sound isn't simulated.
   }
 
-  /** 0x001DBBE0: lights change intensity, environments colour, anything else hides while off. */
-  private setActive(geom: SimNode, on: boolean): void {
+  /** SetActive(ZGEOM*, bool) 0x001DBBE0: lights change intensity, environments colour, anything else hides while off. */
+  private setGeomActive(geom: SimNode, on: boolean): void {
     if (geom.deleted || geom.isA('ZLIGHT') || geom.isA('ZENVIRONMENT')) return;
     if (geom.active) this.sim.hide(geom, !on);
   }

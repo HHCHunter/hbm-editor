@@ -224,11 +224,11 @@ export interface NodeDetailDTO {
     nameOffset: number;
     prim: number;
     typeId: number;
-    controlFlags: number;
+    geomAndGroupCon: number;
     rawDataOffset: number;
-    auxCount: number;
-    refId: number;
-    poolGroup: number;
+    worldFileId: number;
+    geomNr: number;
+    assumedGeomDrawList: number;
   };
   /** World transform, TRANSFORM_STRIDE numbers. */
   transform: number[];
