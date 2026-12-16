@@ -25,7 +25,7 @@ export function rotateRows(m: Float32Array, a: ArrayLike<number>): void {
 
 type V3 = [number, number, number];
 
-/** Scale to length `to` (0x00036A10); a zero vector is left alone. */
+/** vsetlen 0x00036A10: scale to length `to`; a zero vector is left alone. */
 function scaleTo(v: V3, to: number): void {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
   if (len === 0) return;
@@ -44,7 +44,7 @@ function vnorm(m: Float32Array, at: number): number {
   return len;
 }
 
-/** a × b (0x000286E0) into m at `out`. */
+/** vcross 0x000286E0: a × b into m at `out`. */
 function cross(m: Float32Array, out: number, a: V3, b: V3): void {
   m[out] = f32(a[1] * b[2] - a[2] * b[1]);
   m[out + 1] = f32(a[2] * b[0] - a[0] * b[2]);
@@ -54,7 +54,7 @@ function cross(m: Float32Array, out: number, a: V3, b: V3): void {
 const row = (m: Float32Array, at: number): V3 => [m[at]!, m[at + 1]!, m[at + 2]!];
 
 /**
- * 0x00037550 as CorrectMatrix calls it: rebuild an orthonormal basis from row 0, with row 1 as the
+ * createmat 0x00037550 as CorrectMatrix calls it: rebuild an orthonormal basis from row 0, with row 1 as the
  * up hint. A degenerate row 0 becomes (0, 0, 1); one almost along the hint becomes (0, 1, 0).
  * Then row 2 = normalise(up × row 0) and row 1 = row 0 × row 2.
  */
@@ -69,8 +69,9 @@ function orthonormalize(m: Float32Array): void {
 }
 
 /**
- * ZSpin (stdrouts.cpp): FrameUpdate 0x13B200 and Command 0x13B2C0 matched; Init 0x13B080 parked
- * (behaviour exact); CorrectMatrix 0x13AE90 and its helpers decoded from the exe. Turns the owner's
+ * ZSpin (stdrouts.cpp, a CBaseEvent<ZGEOM>): FrameUpdate 0x13B200, Command 0x13B2C0 and
+ * CorrectMatrix 0x13AE90 matched; Init 0x13B080 parked (behaviour exact). Retail sums CorrectMatrix's
+ * length and dot product z first, as here, though the C++ spells them x first. Turns the owner's
  * local matrix by m_vSpeed per 1/60 s while it is on screen, pulling the rows back onto their
  * circles about the spin axis each frame. Field: m_vSpeed +0x34 (degrees, turned to radians in the
  * local frame by Init).
@@ -91,7 +92,7 @@ export class Spin extends Routine {
     const degrees = this.vec3(0x34);
     const k = f32(0.017453292);
     const speed = [f32(degrees[0]! * k), f32(degrees[1]! * k), f32(degrees[2]! * k)];
-    // Into the local frame: R·v with the geom's own matrix (0x00035F50).
+    // Into the local frame: R·v with the geom's own matrix (vmmul(out, v, m) 0x00035F50).
     vmmul(speed, this.node.mat);
     this.speed = speed as V3;
     this.spinDown = this.spinUp = this.started = false;

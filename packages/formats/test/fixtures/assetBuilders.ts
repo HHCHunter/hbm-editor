@@ -56,14 +56,21 @@ export interface GeomSpec {
   geomNr?: number;
   /** Byte offset of the name in the sibling .BUF. */
   nameOffset?: number;
+  /** cAssumedGeomDrawList (+0x35). */
+  drawList?: number;
 }
 
-export function makeGmsImage(geoms: GeomSpec[], refSlots = geoms.length + 1): Uint8Array {
+/** `groupCounters`: the image+0x14 table, 24 bucket counts per group. */
+export function makeGmsImage(geoms: GeomSpec[], refSlots = geoms.length + 1, groupCounters: number[][] = []): Uint8Array {
   const a = new Arena(0x10000, 0x48);
   const table = a.alloc(4 + geoms.length * 8);
   a.u32(0, table);
   a.u32(0x3c, refSlots);
   a.u32(table, geoms.length);
+  const counters = a.alloc(4 + groupCounters.length * 96);
+  a.u32(0x14, counters);
+  a.u32(counters, groupCounters.length);
+  groupCounters.forEach((group, g) => group.forEach((n, i) => a.u32(counters + 4 + g * 96 + i * 4, n)));
   geoms.forEach((g, i) => {
     const rotation = a.alloc(36);
     g.stored.forEach((v, k) => a.f32(rotation + 4 * k, v));
@@ -76,6 +83,7 @@ export function makeGmsImage(geoms: GeomSpec[], refSlots = geoms.length + 1): Ui
     a.u32(record + 0x0c, g.prim ?? 0);
     a.u32(record + 0x14, g.typeId ?? 0x00200001);
     a.u32(record + 0x30, g.geomNr ?? i + 1);
+    if (g.drawList) a.bytes[record + 0x35] = g.drawList;
     const dw0 = ((record / 4) | (g.hasChildren ? 0x01000000 : 0) | (g.ascend << 25)) >>> 0;
     a.u32(table + 4 + i * 8, dw0);
   });

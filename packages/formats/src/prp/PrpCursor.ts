@@ -121,7 +121,7 @@ export class PrpCursor {
         // ZEnumInfo&) 0x00057930).
         return this.flags & PRP_STRING_ENUMS ? this.text(offset, marker, 'enum') : token('enum', r.u32());
       case 0x0f: {
-        // A bitfield, as the loader's reader 0x00057A60 takes it: without TYPE_StringEnums, the
+        // A bitfield, as ZPackedInput::ExchangeData(ZBitfieldBase&, const ZEnumInfo&) 0x00057A60 (parked) takes it: without TYPE_StringEnums, the
         // mask as one u32; with it, a count and then that many names, each a string token.
         if (!(this.flags & PRP_STRING_ENUMS)) return token('bitfield', r.u32());
         const count = r.u32();

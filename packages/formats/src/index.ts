@@ -82,6 +82,7 @@ export {
 
 export { readGeomCount, readGms, type GmsGeom, type GmsImage } from './gms/gms';
 export { computePlacements, type Placements } from './gms/placements';
+export { BASE_GEOM_LIST, ROOT_POOL_REF, baseGeomListType, geomPoolRefs, type GeomPoolRefs } from './gms/poolRefs';
 export { PF4_ACTION, PF4_LINK, navmeshBlob, readNavmesh, type NavComponent, type NavGraph, type NavLink, type NavNode, type Navmesh } from './pf4/navmesh';
 export { ROOM_RECORD_SIZE, readRoomTree, roomBoxCorners, type RoomRecord, type RoomTree } from './rooms/roomTree';
 export { CHUNK_KEYS, findGeomChunk, readMatPosKeys, type MatPosKeys } from './gms/geomChunks';

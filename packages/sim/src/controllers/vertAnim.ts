@@ -4,8 +4,9 @@ import { MSG, Routine } from '../routine';
 const f32 = Math.fround;
 
 /**
- * ZVertAnim (zvertanim.cpp: FrameUpdate 0x142AE0 and Command 0x142900 matched; Init 0x142750
- * parked at 9 bytes, behaviour identical). Plays the vertex animation stored on the owner's
+ * ZVertAnim (zvertanim.cpp, a CBaseEvent<ZSTDOBJ>: FrameUpdate 0x142AE0 and Command 0x142900
+ * matched; Init 0x142750 parked on nine stack displacements, behaviour identical; CopyData
+ * 0x1429C0 matched but not modelled). Plays the vertex animation stored on the owner's
  * primitive. Fields: m_msgActivate +0x30, m_fFrameNr +0x34, m_lFrameStart +0x38, m_lFrameEnd +0x3C,
  * m_fStartTime +0x40, m_fFPS +0x44, m_bRunOffScreen +0x48, m_bForceUpdate +0x49, m_bDelete +0x4A,
  * m_bDeleteEmptyParent +0x4B, m_bDeactivate +0x4C, m_bLoop +0x4D, m_bAutoStart +0x4E, m_Phase +0x50.
@@ -21,7 +22,7 @@ export class VertAnim extends Routine {
   }
 
   override init(): void {
-    this.node.cameraMessages = true; // ExGeomData _lControl |= 2 is set here too; only bit 0 matters below
+    // ExGeomData _lControl |= 2 comes first; it is separate from CameraMessages and isn't modelled.
     if (!this.bool(0x4e)) this.deactivateFrameUpdate();
     this.startTime = this.sim.clock.ticks;
     const info = this.node.seed.vertAnim;
@@ -30,6 +31,8 @@ export class VertAnim extends Routine {
       return;
     }
     this.frameNr = info.first;
+    // After the Remove above: a geom without a vertex animation never gets camera messages.
+    this.node.cameraMessages = true;
     if (!this.runOffScreen) this.deactivateFrameUpdate();
     let rand = 0;
     const phase = this.enumValue(0x50);

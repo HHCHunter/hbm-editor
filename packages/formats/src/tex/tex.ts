@@ -2,12 +2,14 @@ import { cstringAt, f32At, hex, u16At, u32At } from '../binary/bytes';
 import { FormatError } from '../binary/FormatError';
 import { decodeText } from '../binary/text';
 
-// The texture container (tex.md). The record grammar is what ZBitmap::LoadBin 0x0003E260 reads;
+// The texture container (tex.md). The record grammar is what ZBitmap::LoadBin 0x0003E260 (matched)
+// reads from +0x08, with the palette as ZBitmapPal::LoadBin 0x0003E4E0 (matched) reads it and PALO's
+// width × height opacity bytes as ZBitmapPalOpac::LoadBin 0x0003E6E0 does;
 // the manager reaches records only through the 2048-entry id table T0, never by scanning.
 //
 //   +0x00 off0 (T0, and the end of the record stream)   +0x04 off4 (T1)   +0x08 0   +0x0C version
-//   record: +0x00 size  +0x04 tag  +0x08 tag again  +0x0C id  +0x10 u16 height  +0x12 u16 width
-//           +0x14 mip count  +0x18 flags  +0x1C f32 scale  +0x20 unk20  +0x24 name
+//   record: +0x00 size  +0x04 tag  +0x08 tag again  +0x0C id  +0x10 u32 sizeX<<16|sizeY (u16 height,
+//           u16 width)  +0x14 mip count  +0x18 params  +0x1C f32 scale  +0x20 checksum  +0x24 name
 //           then per mip, largest first: u32 size, pixels; then PALN/PALO: u32 count, RGBA quads
 
 export type TexFormat = 'DXT1' | 'DXT3' | 'RGBA' | 'I8' | 'U8V8' | 'PALN' | 'PALO';
@@ -53,10 +55,12 @@ export interface TexRecord {
   id: number;
   width: number;
   height: number;
+  /** ZBitmap::SetParams (m_lParams). */
   flags: number;
   /** ZBitmap's scale factor; 1.0 on most records. */
   scale: number;
-  unk20: number;
+  /** ZBitmap::SetChecksum (m_lChecksum); non-zero only on some RGBA records with params 0x2. */
+  checksum: number;
   name: string;
   levels: TexLevel[];
   paletteCount: number;
@@ -171,7 +175,7 @@ function readRecord(data: Uint8Array, offset: number, streamEnd: number, problem
   const mipCount = u32At(data, offset + 0x14);
   const flags = u32At(data, offset + 0x18);
   const scale = f32At(data, offset + 0x1c);
-  const unk20 = u32At(data, offset + 0x20);
+  const checksum = u32At(data, offset + 0x20);
   const nameBytes = cstringAt(data, offset + RECORD_FIXED);
   const name = decodeText(nameBytes);
   const where = () => `id ${id} (${name || 'unnamed'})`;
@@ -205,5 +209,5 @@ function readRecord(data: Uint8Array, offset: number, streamEnd: number, problem
     problems.push(`${where()}: ${left} unexplained bytes after the mips`);
   }
 
-  return { offset, recordSize, format, id, width, height, flags, scale, unk20, name, levels, paletteCount, paletteOffset };
+  return { offset, recordSize, format, id, width, height, flags, scale, checksum, name, levels, paletteCount, paletteOffset };
 }

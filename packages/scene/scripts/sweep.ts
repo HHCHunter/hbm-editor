@@ -7,9 +7,13 @@ import {
   PRIM_SUBTYPE_RIGID,
   ROOT_TRACK_BONE,
   PeImage,
+  ROOT_POOL_REF,
   VERTEX_LAYOUTS,
   composeTransforms,
   decodeVertices,
+  geomPoolRefs,
+  isA,
+  readRoomTree,
   readSkeleton,
   resolveClassRegistry,
   resolveSchemas,
@@ -67,6 +71,7 @@ let triangles = 0;
 let unshaded = 0;
 const animations = { files: 0, clips: 0, humanState: 0 };
 const skin = { skeletons: 0, composed: 0, notComposed: 0, badPalettes: 0, vertices: 0, outsidePalette: 0, distance: 0 };
+const rooms = { records: 0, root: 0, zroom: 0, bounds: { rmc: 0, rmi: 0 } };
 
 for (const relative of zips) {
   const scene = relative.replace(/\\/g, '/').replace(/\.zip$/i, '');
@@ -89,6 +94,27 @@ for (const relative of zips) {
 
     nodes += graph.nodes.length;
     for (const n of graph.nodes) kinds[n.kind]++;
+
+    // Room records name geoms by runtime pool REF; each must land on a ZROOM (or the root).
+    if (registry) {
+      const pool = geomPoolRefs(gms, registry);
+      if (pool.problems.length) failures.push(`${scene} pool REFs: ${pool.problems[0]}`);
+      for (const ext of ['rmc', 'rmi'] as const) {
+        if (!archive.member(ext)) continue;
+        for (const r of readRoomTree(await archive.memberBytes(ext)).rooms) {
+          rooms.records++;
+          const at = pool.geomByRef.get(r.roomRef);
+          if (r.roomRef === ROOT_POOL_REF) rooms.root++;
+          else if (at !== undefined && isA(registry, gms.geoms[at]!.typeId, 'ZROOM')) rooms.zroom++;
+          else failures.push(`${scene}.${ext}: room REF ${r.roomRef} isn't a ZROOM`);
+          if (r.boundRef) {
+            rooms.bounds[ext]++;
+            const bound = pool.geomByRef.get(r.boundRef);
+            if (bound === undefined || !isA(registry, gms.geoms[bound]!.typeId, 'ZBOUND')) failures.push(`${scene}.${ext}: bound REF ${r.boundRef} isn't a ZBOUND`);
+          }
+        }
+      }
+    }
 
     const anm = await archive.anm();
     if (anm) {
@@ -227,6 +253,7 @@ console.log(
   `skeletons       ${skin.skeletons} for placed skinned roots; bind matrices compose on ${skin.composed} bones (${skin.notComposed} don't); ` +
     `${skin.vertices} skinned vertices, mean ${(skin.distance / Math.max(1, skin.vertices)).toFixed(1)} from their main bone`,
 );
+if (registry) console.log(`room records    ${rooms.records}: ${rooms.zroom} on a ZROOM, ${rooms.root} on the scene root; with a ZBOUND: ${rooms.bounds.rmc} in .RMC, ${rooms.bounds.rmi} in .RMI`);
 console.log(`animations      ${animations.files} files, ${animations.clips} clips (${animations.humanState} human-state)`);
 if (skin.notComposed) failures.push(`${skin.notComposed} bones' bind matrices don't compose with their parents'`);
 if (skin.badPalettes) failures.push(`${skin.badPalettes} bone palettes name bones the skeleton doesn't have`);

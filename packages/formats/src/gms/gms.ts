@@ -2,11 +2,14 @@ import { hex, u32At, u8At } from '../binary/bytes';
 
 // The compiled geom image inside a .GMS member, after unpackChunk. Layout from gms.md; records
 // are SCompiledGeom (compiledscene.h, 0x38 bytes), which ZEngineDataBase::CreateGeoms 0x0005F2D0
-// (a parked draft) reaches as image + (dw0 & 0xFFFFFF) * 4.
+// (matched) reaches as image + (dw0 & 0xFFFFFF) * 4. See poolRefs.ts for the REFs it hands out.
 //
 //   image+0x00  offset of the geom entry table: u32 count, then { u32 dw0, u32 dw1 } per geom
 //               dw0 >> 25        levels to ascend before placing this geom
 //               dw0 & 0x01000000 this geom has children
+//   image+0x10  geom-type counts (CountNrGeoms)
+//   image+0x14  per-group bucket counters: u32 count, then u32[24] per group (see poolRefs.ts)
+//   image+0x1C  event length
 //   image+0x3C  m_iHighestGeomNr; the geom-number remap table has that many + 1 entries
 
 export interface GmsGeom {
@@ -26,7 +29,11 @@ export interface GmsGeom {
   /** .PRM descriptor index of the geom's mesh root; 0 for none. Not a prim on every class. */
   prim: number;
   typeId: number;
-  /** lGeomAndGroupCon: the low 20 bits go to m_lControl, the top byte to ZGROUP::SetGroupControl. */
+  /**
+   * lGeomAndGroupCon. CreateGeoms ORs the low 20 bits into m_lControl (either 0x8080 bit sets both;
+   * otherwise m_uListID is cleared; a dynamic geom, 0x40000, loses 0x44000) and, for groups, the top
+   * byte into m_lGroupCon.
+   */
   geomAndGroupCon: number;
   /** Byte offset of raw data in the sibling .BUF; 0 for none. */
   rawDataOffset: number;
@@ -89,8 +96,9 @@ export function readGms(image: Uint8Array): GmsImage {
 
   const highestGeomNr = u32At(image, 0x3c);
   for (const g of geoms) {
-    if (g.geomNr === 0 || g.geomNr > highestGeomNr) {
-      problems.push(`geom ${g.index} has geom number ${g.geomNr}, outside 1..${highestGeomNr}`);
+    // The engine asserts only nr != 0; pRemaps[nr - 1] has m_iHighestGeomNr + 1 entries.
+    if (g.geomNr === 0 || g.geomNr > highestGeomNr + 1) {
+      problems.push(`geom ${g.index} has geom number ${g.geomNr}, outside 1..${highestGeomNr + 1}`);
       break;
     }
   }

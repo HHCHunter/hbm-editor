@@ -27,6 +27,7 @@ export const PRIM_SUBTYPE_RIGID = 2;
 export interface PrmDescriptor {
   offset: number;
   size: number;
+  /** The engine only tests it non-zero (m_lUsed; InstallPrimBuffer 0x000693D0, CompactPrimBuffer 0x00069B70). */
   refCount: number;
 }
 
@@ -45,7 +46,7 @@ export interface PrimObjectHeader extends PrimHeader {
   propertyData: number;
   numObjects: number;
   objectTable: number;
-  /** The mesh's collision octree (oct.md): with bit 0 set, `offset | 1` into the scene's .OCT, resolved by 0x000BBDD0. */
+  /** The mesh's collision octree (oct.md): with bit 0 set, `offset | 1` into the scene's .OCT, resolved by GetOctreePtr 0x000BBDD0. */
   coliId: number;
   min: [number, number, number];
   max: [number, number, number];
@@ -107,7 +108,9 @@ export class PrmFile {
     this.data = data;
     const tableOffset = u32At(data, 0);
     const count = u32At(data, 4);
-    if (u32At(data, 8) !== tableOffset) this.problems.push('the two descriptor table offsets differ');
+    // SPrimPackHeader { m_lHandleTable, m_lHandleCount, m_lRunTimePrims } (the recompilation's names):
+    // InstallPrimBuffer 0x000693D0 starts the run-time prim cursor at +8.
+    if (u32At(data, 8) !== tableOffset) this.problems.push('m_lRunTimePrims (+8) is not the descriptor table offset');
     if (u32At(data, 12) !== 0) this.problems.push('header padding is not zero');
     if (tableOffset + count * 16 > data.length) {
       throw new FormatError(`descriptor table (${count} entries) runs past the end`, 0);

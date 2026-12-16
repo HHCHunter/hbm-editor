@@ -10,7 +10,7 @@ import type { EngineRandom } from '../rng';
 
 const f = Math.fround;
 
-/** The pose ZHM3Actor::ResolveStaticResourceRefs 0x00233880 looks up first. */
+/** The pose ZHM3Actor::ResolveStaticResourceRefs 0x00233880 (matched) stores in m_MoodBlinkid. */
 export const BLINK_POSE_NAME = 'B_Blink';
 /** The id the pose-name lookup 0x00189840 returns for a missing name. */
 export const NO_POSE_ID = 0x7f;

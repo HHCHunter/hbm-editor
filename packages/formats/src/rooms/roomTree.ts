@@ -2,7 +2,8 @@ import { f32At, u32At } from '../binary/bytes';
 
 // The room trees, .RMC (coli) and .RMI (inside): one ZOctreeCompiled blob followed by 0x54-byte
 // room records that run to the end of the file (rmc.md, "The whole file"; oct.md for the blob).
-// The two files share the layout; the .RMI's rooms are a subset of the .RMC's.
+// The two files share the layout; the .RMI's rooms (not records: a room can have several boxes) are
+// a subset of the .RMC's.
 //
 //   blob    +0x00 u32 end of the node array (from the file start)  +0x04 f32[3] origin  +0x10 f32 scale
 //           +0x14 6-byte nodes up to the end, then 16-byte objects whose u32 is a file offset to a record
@@ -13,7 +14,8 @@ import { f32At, u32At } from '../binary/bytes';
 // A point p is inside when every component of vmtmul(p − m_vCen, m_mMat) is within the half-extents
 // (InnerRoomFuncPoint 0x000BC840). vmtmul takes component i from stored row 2 − i, so the rotation
 // is J·m_mMat with J reversing the rows, as for every stored matrix. If m_rZBound is set, the point
-// must also be inside that geom's prim.
+// must also be inside that geom's prim, measured from m_vPos (InnerRoomFuncBox 0x000BC990 uses
+// m_vCen instead).
 
 export const ROOM_RECORD_SIZE = 0x54;
 
@@ -29,11 +31,11 @@ export interface RoomRecord {
   boundOrigin: [number, number, number];
   halfExtents: [number, number, number];
   /**
-   * m_rRoom: the ZROOM as a runtime ZBaseGeom pool REF (pool index + 1). That follows the engine's
-   * allocation order, which is neither the GMS index nor GmsGeom.geomNr.
+   * m_rRoom: the ZROOM as a runtime ZBaseGeom pool REF (pool index + 1), in CreateGeoms' allocation
+   * order: geomPoolRefs maps it to a GMS index. ROOT_POOL_REF is the scene root, a ZROOM too.
    */
   roomRef: number;
-  /** m_rZBound: a ZBOUND's pool REF, or 0 when the box alone decides. */
+  /** m_rZBound: a ZBOUND's pool REF, or 0 when the box alone decides. Shipped .RMC files never set it; .RMI files do. */
   boundRef: number;
 }
 
