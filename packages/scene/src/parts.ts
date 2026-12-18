@@ -61,8 +61,8 @@ export function meshParts(prm: PrmFile, mat: MatFile, root: number): MeshPart[] 
 
 /**
  * Whether a geom asking for `requested` draws an object whose `lVariantId` is `objectVariant`
- * (prm.md, "lVariantId selects one character"). The renderer compares bytes: 0 draws everything,
- * otherwise only the matching object draws.
+ * (prm.md, "lVariantId selects one character"). ZRenderEntryGeom::Notify 0x00077750 (matched) compares
+ * bytes: 0 draws everything, otherwise only the matching object draws.
  */
 export function drawsVariant(requested: number, objectVariant: number): boolean {
   const byte = requested & 0xff;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeTexLevel, firstLevelWithData, readTex, texLevelSize } from '../src';
+import { cubeFaces, decodeTexLevel, firstLevelWithData, readTex, texLevelSize } from '../src';
 import { makeTex } from './fixtures/assetBuilders';
 
 const bytes = (...values: number[]) => new Uint8Array(values);
@@ -38,6 +38,14 @@ describe('readTex', () => {
   it('reads T1 id lists and counts bytes no table reaches', () => {
     expect(tex.idLists.get(200)).toEqual([128, 200]);
     expect(tex.unreferencedBytes).toBe(16);
+  });
+
+  it('builds cube faces as InstallTextureBuffer does: the record first, missing faces reuse it', () => {
+    // List entry 1 is 200 (present), entries 2-5 are absent, so they fall back to the cube's own id.
+    expect(cubeFaces(tex, 200)).toEqual([200, 200, 200, 200, 200, 200]);
+    const cube = readTex(makeTex([{ id: 5, format: 'I8', width: 1, height: 1, levels: [bytes(0)] }, { id: 6, format: 'I8', width: 1, height: 1, levels: [bytes(0)] }], { idLists: [{ owner: 5, ids: [5, 6, 0, 6, 9, 6] }] }));
+    expect(cubeFaces(cube, 5)).toEqual([5, 6, 5, 6, 5, 6]);
+    expect(cubeFaces(cube, 6)).toBeNull();
   });
 
   it('reports a mip whose size disagrees with its format and dimensions', () => {

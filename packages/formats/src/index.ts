@@ -92,6 +92,7 @@ export {
   TEX_FLAG_CUBEMAP,
   TEX_FLAG_ID_LIST,
   TEX_SLOTS,
+  cubeFaces,
   readTex,
   texLevelSize,
   type TexFile,

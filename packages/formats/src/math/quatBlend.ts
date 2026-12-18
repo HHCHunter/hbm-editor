@@ -1,8 +1,10 @@
-// The engine's quaternion blend (0x00036A70, decoded from the exe; animation-runtime.md, "The
-// interpolator"). Used by the animation codec, bone cross-fades and matrix/position keys.
+// The engine's quaternion blend, qpul 0x00036A70 (matched in the recompilation's zmath.cpp;
+// animation-runtime.md, "The interpolator"). Used by the animation codec, bone cross-fades and
+// matrix/position keys.
 
 const f = Math.fround;
-const HALF_SQRT = Math.sqrt(0.5);
+/** g_qpul_SqrtHalf: (float)sqrt(0.5). */
+const HALF_SQRT = f(Math.sqrt(0.5));
 
 /** Quaternion normalise 0x00036070 (a zero quaternion is left alone). */
 export function normalizeQuat(q: number[]): void {
@@ -20,7 +22,8 @@ export function normalizeQuat(q: number[]): void {
 export function quatBlend(a: ArrayLike<number>, b: ArrayLike<number>, t: number): number[] {
   let q0 = [a[0]!, a[1]!, a[2]!, a[3]!];
   let q1 = [b[0]!, b[1]!, b[2]!, b[3]!];
-  let d = q1[0]! * q0[0]! + q1[1]! * q0[1]! + q1[2]! * q0[2]! + q1[3]! * q0[3]!;
+  // d is a stored float local.
+  let d = f(q1[0]! * q0[0]! + q1[1]! * q0[1]! + q1[2]! * q0[2]! + q1[3]! * q0[3]!);
   if (d < 0) {
     q1 = q1.map((v) => -v);
     d = -d;
@@ -33,7 +36,7 @@ export function quatBlend(a: ArrayLike<number>, b: ArrayLike<number>, t: number)
       q0 = mid;
       t -= 0.5;
     }
-    d = (d + 1) * s;
+    d = f((d + 1) * s);
     t += t;
   }
   const out = q0.map((v, i) => f(v * (1 - t) + q1[i]! * t));

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
+  cubeFaces,
   decodeText,
   decodeTexLevel,
   firstLevelWithData,
@@ -282,7 +283,7 @@ export function registerSceneRoutes(app: FastifyInstance, game: GameService): vo
         flags: r.flags,
         scale: r.scale,
         materials: usedBy.get(r.id) ?? [],
-        faces: r.flags & TEX_FLAG_CUBEMAP ? (tex.idLists.get(r.id)?.slice(0, 6) ?? null) : null,
+        faces: r.flags & TEX_FLAG_CUBEMAP ? cubeFaces(tex, r.id) : null,
       }));
     });
   });

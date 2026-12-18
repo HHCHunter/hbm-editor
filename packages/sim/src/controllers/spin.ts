@@ -33,15 +33,19 @@ function scaleTo(v: V3, to: number): void {
   for (let i = 0; i < 3; i++) v[i] = f32(v[i]! * s);
 }
 
-/** vnorm 0x000280A0: normalise in place and return the length (0, untouched, for a zero vector). */
+/**
+ * vnorm 0x000280A0 (IOI's x87 asm): normalise in place and return the length as a float (0, untouched,
+ * for a zero vector). 1/len stays on the x87 stack; only the stores and the result are rounded.
+ */
 function vnorm(m: Float32Array, at: number): number {
   const x = m[at]!, y = m[at + 1]!, z = m[at + 2]!;
   if (x === 0 && y === 0 && z === 0) return 0;
   const len = Math.sqrt(x * x + y * y + z * z);
-  m[at] = f32(x / len);
-  m[at + 1] = f32(y / len);
-  m[at + 2] = f32(z / len);
-  return len;
+  const inv = 1 / len;
+  m[at] = f32(x * inv);
+  m[at + 1] = f32(y * inv);
+  m[at + 2] = f32(z * inv);
+  return f32(len);
 }
 
 /** vcross 0x000286E0: a × b into m at `out`. */

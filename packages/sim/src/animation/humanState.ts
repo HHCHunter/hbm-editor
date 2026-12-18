@@ -2,7 +2,8 @@ import { CLIP_FRAME_SNAP, CLIP_HUMAN_STATE, depackVector } from '@hbm/formats';
 import { STATE_FLOATS, type HumanState } from './stateFit';
 
 // Header::DePackState 0x0018CB30: decode a clip's human-state stream into a ZHumanState.
-// animation-runtime.md, "Header::DePackState".
+// animation-runtime.md, "Header::DePackState". Its cached path (DePackBlock 0x001880E0 /
+// DePackBlockVector 0x00188A10) isn't ported: the manager's m_Cache is 0 on PC.
 
 const f = Math.fround;
 
@@ -73,7 +74,7 @@ export interface StateClip {
  */
 export function depackState(anm: Uint8Array, clip: StateClip, t: number, state: HumanState, boneCount: number): boolean {
   if (!(clip.mask & CLIP_HUMAN_STATE) || clip.stateData === null) return false;
-  if (clip.mask & CLIP_FRAME_SNAP) t = Math.floor(Math.fround(Math.fround(clip.fps * t) * Math.fround(0.04)));
+  if (clip.mask & CLIP_FRAME_SNAP) t = Math.floor(clip.fps * t * Math.fround(0.04)); // formed in x87 double
   if (t < 0 || t > clip.frames - 1) return false;
   depackVector(anm, clip.stateData, clip.frames, t, STATE_ID_TO_POS, state, boneCount < 50 ? 34 : 74);
   return true;

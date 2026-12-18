@@ -91,11 +91,14 @@ export function vdist2(a: ArrayLike<number>, b: ArrayLike<number>): number {
   return d[2] * d[2] + d[1] * d[1] + d[0] * d[0];
 }
 
-/** vnorm 0x000280A0: normalise in place and return the length; an all-zero vector is untouched. */
+/**
+ * vnorm 0x000280A0 (IOI's x87 asm): normalise in place and return the length as a float; an all-zero
+ * vector is untouched. 1/len stays on the x87 stack; only the stores and the result are rounded.
+ */
 export function vnorm(v: Vec3): number {
   if (v[0] === 0 && v[1] === 0 && v[2] === 0) return 0;
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-  const inv = f(1 / len);
+  const inv = 1 / len;
   v[0] = f(v[0] * inv);
   v[1] = f(v[1] * inv);
   v[2] = f(v[2] * inv);

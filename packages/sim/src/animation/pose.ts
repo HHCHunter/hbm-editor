@@ -256,11 +256,16 @@ export class Pose {
       stateFit(this.rig, records, this.state);
     }
 
-    // Model::AnimateQuats: each stream marks the bones it wrote with its slot's magic and blend.
+    // Model::AnimateQuats 0x0018F430 (matched; docs/evidence/animatequats-20261218.md): each stream
+    // marks the bones it names with its slot's magic and blend, even when the frame is out of range
+    // and nothing was decoded. Mirroring (mode 0x100) and uncompressed clips aren't modelled.
     let attached = 0;
     for (const slot of slots) {
-      if (!slot.quats || !this.applyQuats(slot.quats.anm, slot.quats.clip, slot.frame)) continue;
-      for (const id of quatStreamIds(slot.quats.anm, slot.quats.clip.quatData!)) {
+      if (!slot.quats) continue;
+      const { anm, clip } = slot.quats;
+      if (!(clip.mask & CLIP_QUATS) || clip.quatData === null) continue;
+      this.applyQuats(anm, clip, slot.frame);
+      for (const id of quatStreamIds(anm, clip.quatData)) {
         const i = this.idToIndex[id] ?? 0xff;
         if (i === 0xff || i >= n) continue;
         this.boneMagic[i] = slot.magic;
@@ -324,7 +329,7 @@ export class Pose {
    */
   applyQuats(anm: Uint8Array, clip: QuatClip, t: number): boolean {
     if (!(clip.mask & CLIP_QUATS) || clip.quatData === null) return false;
-    if (clip.mask & CLIP_FRAME_SNAP) t = Math.floor(Math.fround(Math.fround(clip.fps * t) * Math.fround(0.04)));
+    if (clip.mask & CLIP_FRAME_SNAP) t = Math.floor(clip.fps * t * Math.fround(0.04)); // formed in x87 double
     if (t < 0 || t > clip.frames - 1) return false;
     depackVector(anm, clip.quatData, clip.frames, t, this.idToPos, this.records);
     return true;

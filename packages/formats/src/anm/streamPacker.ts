@@ -2,11 +2,11 @@ import { FormatError } from '../binary/FormatError';
 import { quatBlend } from '../math/quatBlend';
 
 // StreamPacker::DePackVector 0x00188C10: the codec every quaternion and human-state stream in an
-// .ANM goes through. Ported from an earlier, flattened version of the recompilation's parked C++
-// draft (docs/attempts/streampacker_depackvector_00188C10.cpp), which matched retail on 26,745
-// emulated calls; the current BitPtr draft computes the same arithmetic but hasn't been replayed.
-// animation-runtime.md, "The codec", describes the layout. Named float locals
-// round to single precision as the C's do; expressions keep the x87's 53-bit precision.
+// .ANM goes through, byte-matched in the recompilation's src/engine/animation/streampacker.cpp
+// (docs/evidence/streampacker-decoders-20261218.md); animation-runtime.md, "The codec", describes
+// the layout. Stored values round to single precision; the quaternion residual before fsqrt and
+// the angle-wrap temporaries stay at the x87's 53-bit precision, as retail keeps them on the stack.
+// DePackBlock 0x001880E0, the cached-block path, isn't ported: the manager's cache is 0 on PC.
 
 const f = Math.fround;
 
@@ -20,10 +20,10 @@ interface ChannelInfo {
 }
 
 /**
- * aInfo (0x007FEAF0): per channel type, the value range and how many floats and quaternions it
- * holds. Types 4–8 are bone channels (a quaternion and a position) at growing position ranges.
- * The engine keeps this table global and eGenericFloat channels rewrite entry 2 as they decode, so
- * one table is shared the same way here.
+ * aInfo (0x007FEAF0, a static local of DePackVector): per channel type, the value range and how many
+ * floats and quaternions it holds. Types 4–8 are bone channels (a quaternion and a position) at
+ * growing position ranges. eGenericFloat channels rewrite entry 2 as they decode and the table
+ * persists between calls, so one table is shared the same way here.
  */
 const INFO: ChannelInfo[] = [
   { low: f(-Math.PI), range: f(2 * Math.PI), floats: 1, quats: 0 },
@@ -201,9 +201,9 @@ export function depackVector(
         qc[a0] = f(vs[c * 4 + 1]! * scale - QUAT_BIAS);
         qc[a1] = f(vs[c * 4 + 2]! * scale - QUAT_BIAS);
         qc[a2] = f(vs[c * 4 + 3]! * scale - QUAT_BIAS);
-        const rest = f(1 - (qc[a0]! * qc[a0]! + qc[a1]! * qc[a1]! + qc[a2]! * qc[a2]!));
-        // Tested on the float's integer bits: positive and not zero.
-        if (rest > 0) qc[axis] = f(Math.sqrt(rest) * sign);
+        const rest = 1 - (qc[a2]! * qc[a2]! + (qc[a0]! * qc[a0]! + qc[a1]! * qc[a1]!));
+        // float_as_int(residual) > 0 rounds only the copy it tests; fsqrt takes the x87 value.
+        if (f(rest) > 0) qc[axis] = f(f(Math.sqrt(rest)) * sign);
         else qc.splice(0, 4, 0, 0, 0, 1);
       }
       const blended = quatBlend(q[0], q[1], blend);
@@ -246,12 +246,13 @@ export function depackVector(
         if ((wrap - 1) * local + deltasStart !== deltas) throw new FormatError('float deltas out of step', at);
         const half = f(info.range * 0.5);
         if (type === CHANNEL.ANGLE && Math.abs((v1 - v2) * scale) > half) {
-          let s1 = f(v1 * scale);
-          let s2 = f(v2 * scale);
-          if (s1 < half) s1 = f(s1 + info.range);
-          else s2 = f(s2 + info.range);
-          let a = f((1 - blend) * s1 + s2 * blend);
-          if (a > info.range) a = f(a - info.range);
+          // s1, s2 and a are float locals in the C++, but retail never stores them.
+          let s1 = v1 * scale;
+          let s2 = v2 * scale;
+          if (s1 < half) s1 += info.range;
+          else s2 += info.range;
+          let a = (1 - blend) * s1 + s2 * blend;
+          if (a > info.range) a -= info.range;
           target[dest++] = f(a + info.low);
         } else {
           target[dest++] = f(((1 - blend) * v1 + v2 * blend) * scale + info.low);

@@ -4,10 +4,12 @@ import { decodeText } from '../binary/text';
 
 // The texture container (tex.md). The record grammar is what ZBitmap::LoadBin 0x0003E260 (matched)
 // reads from +0x08, with the palette as ZBitmapPal::LoadBin 0x0003E4E0 (matched) reads it and PALO's
-// width × height opacity bytes as ZBitmapPalOpac::LoadBin 0x0003E6E0 does;
-// the manager reaches records only through the 2048-entry id table T0, never by scanning.
+// width × height opacity bytes as ZBitmapPalOpac::LoadBin 0x0003E6E0 (matched) does. The file is
+// what ZTextureManagerD3D::InstallTextureBuffer 0x0008EBD0 (matched) walks: it reaches records only
+// through the 2048-entry id table T0, never by scanning.
 //
-//   +0x00 off0 (T0, and the end of the record stream)   +0x04 off4 (T1)   +0x08 0   +0x0C version
+//   +0x00 off0 (T0, and the end of the record stream)   +0x04 off4 (T1)   +0x08 m_lVersion (0 in
+//   shipped files)   +0x0C 4 in shipped files, never read
 //   record: +0x00 size  +0x04 tag  +0x08 tag again  +0x0C id  +0x10 u32 sizeX<<16|sizeY (u16 height,
 //           u16 width)  +0x14 mip count  +0x18 params  +0x1C f32 scale  +0x20 checksum  +0x24 name
 //           then per mip, largest first: u32 size, pixels; then PALN/PALO: u32 count, RGBA quads
@@ -69,6 +71,7 @@ export interface TexRecord {
 
 export interface TexFile {
   data: Uint8Array;
+  /** m_lVersion (+0x08). */
   version: number;
   records: TexRecord[];
   byId: Map<number, TexRecord>;
@@ -92,7 +95,7 @@ const align16 = (n: number) => (n + 15) & ~15;
 export function readTex(data: Uint8Array): TexFile {
   const off0 = u32At(data, 0);
   const off4 = u32At(data, 4);
-  const version = u32At(data, 12);
+  const version = u32At(data, 8);
   if (off0 < HEADER || off4 + TEX_SLOTS * 4 > data.length) {
     throw new FormatError('id tables are outside the file', 0);
   }
@@ -210,4 +213,19 @@ function readRecord(data: Uint8Array, offset: number, streamEnd: number, problem
   }
 
   return { offset, recordSize, format, id, width, height, flags, scale, checksum, name, levels, paletteCount, paletteOffset };
+}
+
+/**
+ * A cubemap's six face ids as InstallTextureBuffer 0x0008EBD0 builds them: face 0 is the record
+ * itself, faces 1–5 are its T1 list's entries 1–5, and a face with no T0 entry reuses the record.
+ */
+export function cubeFaces(tex: TexFile, id: number): number[] | null {
+  const list = tex.idLists.get(id);
+  if (!list) return null;
+  const faces = [id];
+  for (let j = 1; j < 6; j++) {
+    const face = list[j] ?? 0;
+    faces.push(tex.byId.has(face) ? face : id);
+  }
+  return faces;
 }
